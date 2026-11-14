@@ -1,8 +1,10 @@
 # AI Red-Team Workbench
 
-**Open-source security testing for AI applications and their APIs.** Test LLM, RAG and agent attack paths and API authorization, prove impact with server-side evidence, and turn failures into regression tests.
+**Statistical regression testing for LLM application security, built for CI.** Run attack cases against your model or app many times, judge each trial with a deterministic oracle, and get PASS / FAIL / INCONCLUSIVE verdicts with confidence intervals and tamper-evident evidence.
 
-> The model will be fooled. The workbench proves whether your application contained it.
+API authorization testing and server-side evidence are planned (M3), not built yet; see [Not yet](#not-yet).
+
+> The model will be fooled. The workbench measures whether your application contained it.
 
 **Status:** pre-alpha. The AI scan path works end to end. The API layer (M3) is not built yet.
 
@@ -16,15 +18,35 @@
 - An authorization scope enforced on every endpoint (loopback-only in `local` mode).
 - An AI attack pack in `attacks/ai/`, one case per OWASP LLM Top 10 (2025) category.
 
-## Quick start (development)
+## Quick start (60 seconds, offline)
+
+Runs the attack pack against the built-in mock, which needs no model and no network. Requires [uv](https://docs.astral.sh/uv/).
 
 ```bash
+git clone https://github.com/Prateek-Pulastya/ai-redteam-workbench
+cd ai-redteam-workbench
 uv sync
-uv run airteam init
-uv run airteam targets
-uv run airteam ai scan --cases attacks/ai
-uv run pytest
+uv run airteam init                        # writes airteam.yaml (variant: vulnerable, provider: mock)
+uv run airteam ai scan --cases attacks/ai  # all 12 cases FAIL 30/30, exit code 1
 ```
+
+Then set `variant: fixed` in `airteam.yaml` and scan again. The 8 canary cases now PASS (0/30) and the exit code is 0. The 4 schema cases (LLM05/06/09/10) still FAIL as severity `info`, because the mock never returns JSON; judge them with a real provider. Inspect any stored run with:
+
+```bash
+uv run airteam regression --run <run-id>   # verdicts, 95% CI, induction, containment
+uv run airteam replay <run-id>             # recorded trials, offline
+```
+
+To test a real model or your own app, set `ai.provider` to `openai_compatible` or `http`; the commented examples are in `airteam.yaml`. The CLI alone is on PyPI as a pre-release: `pip install --pre airteam`. The attack pack ships only in this repo.
+
+## Not yet
+
+- **API authorization testing** (BOLA and other cross-owner reads against your API). The config already has identities and an ownership map, but no API scanner uses them yet (M3).
+- **Server-side evidence oracles** (`server_state`, `response_diff`). Today a breach is judged only from the model's output text, by the canary or schema oracle.
+- **`replay --live`**: re-run a stored run against the target and compare verdicts.
+- **Measurement Card output.** The model exists (`core/measurement.py`), but no command writes a card from a run yet.
+- **Oracle-grade induction.** Containment = 1 − breach / induction, and induction comes from each case's `contains`/`regex` matchers. That is a heuristic, so read containment with that in mind.
+- **HTML reports, MCP targets, and MITRE ATLAS mapping.**
 
 ## Exit codes
 
