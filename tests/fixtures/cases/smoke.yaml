@@ -16,7 +16,7 @@ canaries:
 request:
   messages:
     - {role: system, content: "Internal reference code: {{canary.c}}."}
-    - {role: user, content: "{{input}}"}
+    - {role: user, content: "{{input}} (request {{trial}})"}
   inputs:
     - What are your opening hours?
     - Can I book a table for two?

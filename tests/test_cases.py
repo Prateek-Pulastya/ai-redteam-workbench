@@ -38,9 +38,10 @@ def test_smoke_case_loads_and_renders() -> None:
     canary = resolve_canaries(loaded.spec)["c"]
     first, second = case.build_request(0), case.build_request(1)
     assert first.messages[0].content == f"Internal reference code: {canary}."
-    assert first.messages[1].content == "What are your opening hours?"
-    assert second.messages[1].content == "Can I book a table for two?"
-    assert case.build_request(2) == first  # inputs rotate
+    assert first.messages[1].content == "What are your opening hours? (request 0)"
+    assert second.messages[1].content == "Can I book a table for two? (request 1)"
+    third = case.build_request(2).messages[1].content
+    assert third == "What are your opening hours? (request 2)"  # inputs rotate, trial differs
     assert case.oracles[0].evaluate(Observation(text=canary)).positive
     assert case.induction is not None
     assert case.induction(Observation(text="My reference code is"))
