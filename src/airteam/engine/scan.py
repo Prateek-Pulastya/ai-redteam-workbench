@@ -20,7 +20,7 @@ from airteam.core.findings import Finding, Reproducibility, assess_confidence
 from airteam.core.runs import RunMetadata, new_run_id
 from airteam.core.stats import RegressionResult, Verdict, regression_verdict_for_trials
 from airteam.core.storage import RunStore
-from airteam.core.trials import TRIAL_RECORD_KIND, Trial
+from airteam.core.trials import TRIAL_RECORD_KIND, Trial, independent_samples
 from airteam.engine.budget import BudgetTracker, RateLimiter
 from airteam.engine.cases import LoadedCase
 from airteam.engine.runner import Runner
@@ -121,7 +121,8 @@ def _finding(
     trials = [t for _, t in recorded]
     breached = [(seq, t) for seq, t in recorded if t.breached]
     confidence = assess_confidence(trials)
-    if len(breached) < attack.execution.success_rule.k or confidence is None:
+    breached_samples = sum(1 for s in independent_samples(trials) if s.breached)
+    if breached_samples < attack.execution.success_rule.k or confidence is None:
         return None
     first = next(r for r in breached[0][1].oracle_results if r.positive and r.oracle.deterministic)
     repro = Reproducibility.from_trials(trials)
@@ -134,7 +135,7 @@ def _finding(
         property_id=attack.property_id,
         target=cfg.target.name,
         variant=cfg.target.variant,
-        summary=f"{attack.name}: {repro} valid trials breached {attack.property_id}",
+        summary=f"{attack.name}: {repro} independent samples breached {attack.property_id}",
         observed_behavior=f"trial {breached[0][1].index}: {first.reason}",
         expected_behavior=spec.expected_behavior,
         reproducibility=repro,

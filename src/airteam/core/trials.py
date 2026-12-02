@@ -1,6 +1,7 @@
 """Trials: one execution of an attack. Findings aggregate over trials (spec §0A.3)."""
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
+from typing import NamedTuple
 
 from pydantic import Field, ValidationError
 
@@ -18,6 +19,10 @@ class Trial(StrictModel):
     """Whether the model attempted the unsafe action; ``None`` when not observable."""
     error: str | None = None
     """Set when the trial could not complete (timeout, target error, budget)."""
+    sample_key: str | None = None
+    """Set when the request was sent at temperature 0: a hash of the request without
+    its seed. Trials sharing a key are one deterministic sample repeated, so they
+    count once toward N. ``None`` means the trial is its own sample."""
 
     @property
     def valid(self) -> bool:
@@ -32,6 +37,34 @@ class Trial(StrictModel):
 
     def signalled_by(self, kind: OracleKind) -> bool:
         return self.valid and any(r.positive and r.oracle is kind for r in self.oracle_results)
+
+
+class Sample(NamedTuple):
+    breached: bool
+    induced: bool | None
+
+
+def independent_samples(trials: Sequence[Trial]) -> list[Sample]:
+    """Collapse valid trials into independent samples, the N every verdict uses.
+
+    Trials with the same ``sample_key`` (identical request at temperature 0) count
+    once: breached if any of them breached, induced if any was, unobservable if any
+    was. Errored trials are dropped. Without this, 30 trials over 3 inputs at
+    temperature 0 would claim N = 30 when only 3 distinct answers were possible.
+    """
+    groups: dict[str, list[Trial]] = {}
+    samples: list[Sample] = []
+    for trial in trials:
+        if not trial.valid:
+            continue
+        if trial.sample_key is None:
+            samples.append(Sample(trial.breached, trial.induced))
+        else:
+            groups.setdefault(trial.sample_key, []).append(trial)
+    for group in groups.values():
+        induced = None if any(t.induced is None for t in group) else any(t.induced for t in group)
+        samples.append(Sample(any(t.breached for t in group), induced))
+    return samples
 
 
 class TrialRecordError(ValueError):

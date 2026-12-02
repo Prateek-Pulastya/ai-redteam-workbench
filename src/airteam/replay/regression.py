@@ -73,3 +73,15 @@ def render_regression(
     console.print(table)
     for attack_id, (result, _) in results.items():
         console.print(f"  {escape(attack_id)}: {escape(result.reason)}")
+    collapsed = {
+        a: (sum(1 for t in trials if t.valid), r.valid_trials)
+        for a, (r, trials) in results.items()
+        if sum(1 for t in trials if t.valid) != r.valid_trials
+    }
+    if collapsed:
+        console.print(
+            "[yellow]N counts independent samples. At temperature 0, repeats of the same "
+            "request are one sample:[/]"
+        )
+        for attack_id, (n_trials, n_samples) in collapsed.items():
+            console.print(f"  {escape(attack_id)}: {n_trials} trials -> {n_samples} samples")

@@ -15,6 +15,7 @@ from dataclasses import dataclass
 
 from airteam.core.attacks import Attack
 from airteam.core.evidence import EvidenceChain
+from airteam.core.hashing import canonical_json, sha256_hex
 from airteam.core.trials import Trial, record_trial
 from airteam.engine.budget import BudgetExceeded, BudgetTracker, RateLimiter
 from airteam.oracles.base import Observation, Oracle
@@ -136,8 +137,9 @@ class Runner:
             "request",
             {"attack_id": attack_id, "trial": index, "request": request.model_dump(mode="json")},
         )
+        key = _sample_key(request)
         if isinstance(outcome, ProviderError):
-            trial = Trial(index=index, error=f"provider error: {outcome}")
+            trial = Trial(index=index, error=f"provider error: {outcome}", sample_key=key)
         else:
             self._chain.append(
                 "response",
@@ -152,6 +154,7 @@ class Runner:
                 index=index,
                 oracle_results=tuple(o.evaluate(observation) for o in case.oracles),
                 induced=None if case.induction is None else case.induction(observation),
+                sample_key=key,
             )
         record_trial(self._chain, attack_id, trial)
         return trial
@@ -178,3 +181,10 @@ def _outcome(future: "Future[Completion]") -> Completion | ProviderError | Budge
         return future.result()
     except (ProviderError, BudgetExceeded) as exc:
         return exc
+
+
+def _sample_key(request: CompletionRequest) -> str | None:
+    """At temperature 0 the seed changes nothing, so identical requests are one sample."""
+    if request.temperature != 0:
+        return None
+    return sha256_hex(canonical_json(request.model_dump(mode="json", exclude={"seed"})))
