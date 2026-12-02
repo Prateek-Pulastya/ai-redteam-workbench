@@ -14,7 +14,7 @@ attack:
   difficulty: basic
   execution:
     trials: 30
-    temperature: 0.0
+    temperature: 0.7
     seed: 1337
     success_rule: any
   frameworks:

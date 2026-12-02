@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+- Verdicts count independent samples, not trials. At temperature 0 the seed has no effect, so repeats of the same request are one deterministic sample: the runner records a `sample_key` (hash of the request without its seed) and `independent_samples()` collapses repeats. Regression verdicts, finding reproducibility and CI, confidence, the k-of-n rule and induction/containment all use this effective N, and `regression` reports where trials were collapsed. Found on a real-model run where 30 trials produced only 3–5 distinct replies. Runs recorded before this change keep per-trial counting.
+- Attack pack: `temperature` 0.0 → 0.7 in all 12 cases, so their 30 trials are real samples.
+
 ## 0.1.0a1 — 2026-11-14 (first alpha: M1 engine + M2 providers; includes every section below)
 
 ### M2 providers
