@@ -14,6 +14,7 @@ API authorization testing and server-side evidence are planned (M3), not built y
 - Providers: `mock` (offline, paired vulnerable/fixed), `openai_compatible` (OpenAI, Ollama, vLLM, LM Studio, gateways), and `http` (your own app's chat endpoint).
 - Deterministic oracles (canary, schema), repeated trials with Wilson 95% intervals, and PASS / FAIL / INCONCLUSIVE regression verdicts (rule of three).
 - `airteam regression`, `airteam replay --evidence`, `airteam report` (JSON).
+- `airteam card --run <id> --model-digest <build> --protocol-commit <sha>`: writes the run's Measurement Card (spec §0A.6). What the run proves (trials, temperature, oracle, case-set hash, scanner commit) comes from its evidence; the exact model build and the pre-registered protocol commit you supply. Mixed or missing values are refused, not guessed.
 - Concurrency, request/token/time budgets, and rate limiting.
 - An authorization scope enforced on every endpoint (loopback-only in `local` mode).
 - An AI attack pack in `attacks/ai/`, one case per OWASP LLM Top 10 (2025) category.
@@ -44,7 +45,6 @@ To test a real model or your own app, set `ai.provider` to `openai_compatible` o
 - **API authorization testing** (BOLA and other cross-owner reads against your API). The config already has identities and an ownership map, but no API scanner uses them yet (M3).
 - **Server-side evidence oracles** (`server_state`, `response_diff`). Today a breach is judged only from the model's output text, by the canary or schema oracle.
 - **`replay --live`**: re-run a stored run against the target and compare verdicts.
-- **Measurement Card output.** The model exists (`core/measurement.py`), but no command writes a card from a run yet.
 - **Oracle-grade induction.** Containment = 1 − breach / induction, and induction comes from each case's `contains`/`regex` matchers. That is a heuristic, so read containment with that in mind.
 - **HTML reports, MCP targets, and MITRE ATLAS mapping.**
 
