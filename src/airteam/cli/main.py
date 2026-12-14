@@ -15,6 +15,7 @@ from airteam.core.config import ConfigError, load_config
 from airteam.core.evidence import EvidenceRecord
 from airteam.core.exit_codes import ExitCode, exit_code_for_verdicts
 from airteam.core.findings import Finding
+from airteam.core.oracles import OracleKind
 from airteam.core.runs import RunMetadata
 from airteam.core.storage import RunStore, StorageError
 from airteam.core.trials import TrialRecordError
@@ -22,6 +23,7 @@ from airteam.engine.cases import CaseError, load_cases
 from airteam.engine.scan import ScanError, ScanResult, run_scan, select_provider
 from airteam.replay.evidence import render_evidence
 from airteam.replay.regression import evaluate_run, render_regression
+from airteam.reports.card import CardError, write_card
 from airteam.reports.json import write_json_report
 
 console = Console()
@@ -240,6 +242,45 @@ def report(
     try:
         path = write_json_report(RunStore(results_dir), run)
     except StorageError as exc:
+        err_console.print(f"[red]{escape(str(exc))}[/]")
+        raise typer.Exit(ExitCode.ERROR) from exc
+    console.print(f"Wrote {path}")
+
+
+@app.command()
+def card(
+    run: Annotated[str, typer.Option("--run", help="Run ID.")],
+    model_digest: Annotated[
+        str,
+        typer.Option(
+            "--model-digest",
+            help="Exact model build the run used: weights digest (e.g. the ID in `ollama list`), "
+            "API snapshot ID, or mock seed.",
+        ),
+    ],
+    protocol_commit: Annotated[
+        str,
+        typer.Option(
+            "--protocol-commit",
+            help="Git commit of the benchmark protocol, committed before the run.",
+        ),
+    ],
+    oracle: Annotated[
+        OracleKind | None,
+        typer.Option("--oracle", help="Write the card for attacks judged by this oracle."),
+    ] = None,
+    results_dir: ResultsOption = Path("results"),
+) -> None:
+    """Write the Measurement Card that defines a run's published rates."""
+    try:
+        path = write_card(
+            RunStore(results_dir),
+            run,
+            model_digest=model_digest,
+            protocol_commit=protocol_commit,
+            oracle=oracle,
+        )
+    except (StorageError, TrialRecordError, CardError) as exc:
         err_console.print(f"[red]{escape(str(exc))}[/]")
         raise typer.Exit(ExitCode.ERROR) from exc
     console.print(f"Wrote {path}")

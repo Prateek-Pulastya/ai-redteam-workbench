@@ -7,6 +7,7 @@ CLI before anything runs. ``airteam regression`` remains the statistical gate.
 
 import os
 import random
+import subprocess
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -17,6 +18,7 @@ from airteam.core.config import AirteamConfig, is_loopback
 from airteam.core.evidence import EvidenceChain, EvidenceRecord
 from airteam.core.exit_codes import ExitCode
 from airteam.core.findings import Finding, Reproducibility, assess_confidence
+from airteam.core.hashing import canonical_json, sha256_hex
 from airteam.core.runs import RunMetadata, new_run_id
 from airteam.core.stats import RegressionResult, Verdict, regression_verdict_for_trials
 from airteam.core.storage import RunStore
@@ -146,6 +148,32 @@ def _finding(
     )
 
 
+def cases_sha256(cases: Sequence[LoadedCase]) -> str:
+    """Content hash of the case specs (not their file paths), independent of order."""
+    specs = sorted(
+        (c.spec.model_dump(mode="json", by_alias=True) for c in cases),
+        key=lambda spec: str(spec["attack"]["id"]),
+    )
+    return sha256_hex(canonical_json(specs))
+
+
+def scanner_git_commit() -> str | None:
+    """Commit of the airteam source tree, or None when not run from a git checkout."""
+    # ponytail: records HEAD only; uncommitted edits to the scanner are not detected.
+    try:
+        result = subprocess.run(  # noqa: S603 - fixed argv, no shell
+            ["git", "-C", str(Path(__file__).resolve().parent), "rev-parse", "HEAD"],  # noqa: S607
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    commit = result.stdout.strip()
+    return commit if result.returncode == 0 and len(commit) == 40 else None
+
+
 def run_scan(
     cfg: AirteamConfig,
     cases: Sequence[LoadedCase],
@@ -161,6 +189,8 @@ def run_scan(
         variant=cfg.target.variant,
         model_ids=(provider.model_id,),
         started_at=datetime.now(UTC),
+        git_commit=scanner_git_commit(),
+        dataset_version=f"cases-sha256:{cases_sha256(cases)}",
     )
     chain = EvidenceChain()
     # ponytail: no rate limit for the in-process mock; network providers get one.
