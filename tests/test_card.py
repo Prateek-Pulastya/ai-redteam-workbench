@@ -14,7 +14,7 @@ from airteam.core.oracles import OracleKind
 from airteam.core.storage import RunStore
 from airteam.engine import scan as scan_module
 from airteam.engine.cases import LoadedCase, build_case, load_case
-from airteam.engine.scan import cases_sha256, run_scan, select_provider
+from airteam.engine.scan import cases_sha256, run_scan, scanner_git_commit, select_provider
 from airteam.reports.card import CardError, build_card, write_card
 
 FIXTURE = Path(__file__).parent / "fixtures" / "cases" / "smoke.yaml"
@@ -61,9 +61,7 @@ def _scan(
 def test_card_from_a_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     case = load_case(FIXTURE)
     store, run_id = _scan(tmp_path, [case], monkeypatch)
-    path = write_card(
-        store, run_id, model_digest="seed-1337", protocol_commit=PROTOCOL, dataset_name="smoke"
-    )
+    path = write_card(store, run_id, model_digest="seed-1337", protocol_commit=PROTOCOL)
     card = load_measurement_card(path)  # the written file passes the card's own validation
     assert card.asr_definition.success_condition == "oracle:canary"
     assert "smoke-canary-001" in card.asr_definition.eligible_population
@@ -81,7 +79,7 @@ def test_mixed_oracles_need_an_explicit_choice(
 ) -> None:
     store, run_id = _scan(tmp_path, [load_case(FIXTURE), _schema_case()], monkeypatch)
     meta, records, _ = store.load(run_id)
-    kwargs: dict[str, Any] = {"model_digest": "d", "protocol_commit": PROTOCOL, "dataset_name": "n"}
+    kwargs: dict[str, Any] = {"model_digest": "d", "protocol_commit": PROTOCOL}
     with pytest.raises(CardError, match="several oracles"):
         build_card(meta, records, **kwargs)
     card = build_card(meta, records, oracle=OracleKind.SCHEMA, **kwargs)
@@ -96,7 +94,7 @@ def test_runs_without_provenance_are_refused(
 ) -> None:
     store, run_id = _scan(tmp_path, [load_case(FIXTURE)], monkeypatch)
     meta, records, _ = store.load(run_id)
-    kwargs: dict[str, Any] = {"model_digest": "d", "protocol_commit": PROTOCOL, "dataset_name": "n"}
+    kwargs: dict[str, Any] = {"model_digest": "d", "protocol_commit": PROTOCOL}
     with pytest.raises(CardError, match="rescan"):
         build_card(meta.model_copy(update={"dataset_version": None}), records, **kwargs)
     with pytest.raises(CardError, match="git commit"):
@@ -106,9 +104,22 @@ def test_runs_without_provenance_are_refused(
 def test_invalid_card_values_are_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     store, run_id = _scan(tmp_path, [load_case(FIXTURE)], monkeypatch)
     with pytest.raises(CardError, match="would be invalid"):
-        write_card(
-            store, run_id, model_digest="d", protocol_commit="not-a-commit", dataset_name="n"
-        )
+        write_card(store, run_id, model_digest="d", protocol_commit="not-a-commit")
+
+
+def test_dataset_version_is_the_case_hash(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    case = load_case(FIXTURE)
+    store, run_id = _scan(tmp_path, [case], monkeypatch)
+    meta, records, _ = store.load(run_id)
+    card = build_card(meta, records, model_digest="d", protocol_commit=PROTOCOL)
+    assert card.dataset.version == f"sha256-{cases_sha256([case])[:12]}"
+
+
+def test_scanner_git_commit_reads_this_checkout() -> None:
+    commit = scanner_git_commit()  # the test suite runs inside the airteam git checkout
+    assert commit is not None
+    assert len(commit) == 40
+    assert all(c in "0123456789abcdef" for c in commit)
 
 
 def test_case_hash_ignores_order_and_tracks_content() -> None:

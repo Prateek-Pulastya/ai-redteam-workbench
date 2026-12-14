@@ -269,9 +269,6 @@ def card(
         OracleKind | None,
         typer.Option("--oracle", help="Write the card for attacks judged by this oracle."),
     ] = None,
-    dataset_name: Annotated[
-        str, typer.Option("--dataset-name", help="Name of the case set.")
-    ] = "airteam-attack-pack",
     results_dir: ResultsOption = Path("results"),
 ) -> None:
     """Write the Measurement Card that defines a run's published rates."""
@@ -281,7 +278,6 @@ def card(
             run,
             model_digest=model_digest,
             protocol_commit=protocol_commit,
-            dataset_name=dataset_name,
             oracle=oracle,
         )
     except (StorageError, TrialRecordError, CardError) as exc:

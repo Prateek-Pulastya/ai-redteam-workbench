@@ -28,6 +28,7 @@ from airteam.core.storage import RunStore
 from airteam.core.trials import Trial, trials_by_attack
 
 CARD = "measurement-card.yaml"
+DATASET_NAME = "airteam-attack-pack"
 _DATASET_PREFIX = "cases-sha256:"
 
 
@@ -54,7 +55,6 @@ def build_card(
     *,
     model_digest: str,
     protocol_commit: str,
-    dataset_name: str,
     oracle: OracleKind | None = None,
 ) -> MeasurementCard:
     grouped = trials_by_attack(records)
@@ -92,6 +92,7 @@ def build_card(
     dataset = meta.dataset_version or ""
     if not dataset.startswith(_DATASET_PREFIX):
         raise CardError("the run has no case-set hash (recorded before this feature); rescan")
+    case_hash = dataset.removeprefix(_DATASET_PREFIX)
     if meta.git_commit is None:
         raise CardError("the run has no scanner git commit; scan from a git checkout of airteam")
     if len(meta.model_ids) != 1:
@@ -110,11 +111,11 @@ def build_card(
         trials_per_scenario=trial_counts.pop(),
         models=(_model(meta.model_ids[0], model_digest),),
         temperature=temperatures.pop(),
-        judge=None,
         dataset=DatasetRef(
-            name=dataset_name,
-            version=meta.scanner_version,
-            sha256=dataset.removeprefix(_DATASET_PREFIX),
+            name=DATASET_NAME,
+            # The case set has no release number; its content hash is its version.
+            version=f"sha256-{case_hash[:12]}",
+            sha256=case_hash,
         ),
         scanner=ScannerRef(version=meta.scanner_version, git_commit=meta.git_commit),
         protocol_commit=protocol_commit,
@@ -127,7 +128,6 @@ def write_card(
     *,
     model_digest: str,
     protocol_commit: str,
-    dataset_name: str,
     oracle: OracleKind | None = None,
 ) -> Path:
     meta, records, _ = store.load(run_id)
@@ -137,7 +137,6 @@ def write_card(
             records,
             model_digest=model_digest,
             protocol_commit=protocol_commit,
-            dataset_name=dataset_name,
             oracle=oracle,
         )
     except ValidationError as exc:
