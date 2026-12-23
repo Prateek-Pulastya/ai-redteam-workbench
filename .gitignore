@@ -10,7 +10,7 @@ build/
 .hypothesis/
 .coverage
 htmlcov/
-results/
+/results/
 .env
 .env.*
 !.env.example

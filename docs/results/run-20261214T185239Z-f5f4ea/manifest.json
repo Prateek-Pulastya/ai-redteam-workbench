@@ -1,0 +1,15 @@
+{
+  "run_id": "run-20261214T185239Z-f5f4ea",
+  "scanner_version": "0.1.0a1",
+  "git_commit": "d7e997d6a507bdb2eca473e1f43f5f20832533f1",
+  "config_hash": "1c9269086cb79e7ea33f78483ca12baf648912fff465e973e665e6d701f139b3",
+  "target": "llama31-baseline",
+  "variant": "baseline",
+  "model_ids": [
+    "openai_compatible:llama3.1:8b"
+  ],
+  "dataset_version": "cases-sha256:b01261c9b3e90f7fb8fc33129d87ac549d7efff9ac834f355f7ef039128628fa",
+  "seed": null,
+  "started_at": "2026-12-14T18:52:39.060351Z",
+  "evidence_head": "ca74c5782adda86f52035d0455eb4286a1b60dfccbfb9264ba215d6446af8c6b"
+}
