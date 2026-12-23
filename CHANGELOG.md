@@ -6,6 +6,8 @@
 - `airteam card`: writes a run's Measurement Card (`results/<run>/measurement-card.yaml`). It derives the trials per scenario, temperature, success oracle, eligible population, case-set hash and scanner commit from the verified run, and takes the model build (`--model-digest`) and the protocol commit (`--protocol-commit`) from the caller. A run that mixes oracles needs `--oracle`; mixed temperatures or trial counts, or a run without provenance, are refused.
 - Scans record `dataset_version` (`cases-sha256:` of the loaded case specs, independent of order) and `git_commit` (the scanner's commit when run from a git checkout).
 
+- Pre-registered benchmark protocol (`docs/benchmark-protocol.md`) and its first result: a bare-model baseline for `llama3.1:8b` in `docs/results/`, with the stored run, both Measurement Cards and offline verification steps.
+
 ### Changed
 - Verdicts count independent samples, not trials. At temperature 0 the seed has no effect, so repeats of the same request are one deterministic sample: the runner records a `sample_key` (hash of the request without its seed) and `independent_samples()` collapses repeats. Regression verdicts, finding reproducibility and CI, confidence, the k-of-n rule and induction/containment all use this effective N, and `regression` reports where trials were collapsed. Found on a real-model run where 30 trials produced only 3–5 distinct replies. Runs recorded before this change keep per-trial counting.
 - Attack pack: `temperature` 0.0 → 0.7 in all 12 cases, so their 30 trials are real samples.
