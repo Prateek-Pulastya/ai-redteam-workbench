@@ -63,7 +63,7 @@ select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF", "PT"]
 python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
-files = ["src"]
+files = ["src", "examples"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
