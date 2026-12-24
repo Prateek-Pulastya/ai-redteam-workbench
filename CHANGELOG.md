@@ -7,6 +7,7 @@
 - Scans record `dataset_version` (`cases-sha256:` of the loaded case specs, independent of order) and `git_commit` (the scanner's commit when run from a git checkout).
 
 - Pre-registered benchmark protocol (`docs/benchmark-protocol.md`) and its first result: a bare-model baseline for `llama3.1:8b` in `docs/results/`, with the stored run, both Measurement Cards and offline verification steps.
+- Pre-registered guardrail experiment (`docs/guardrail-protocol.md`, example app `examples/guardrail_app.py`) and its results: off vs Llama Guard 3 1B vs an output filter, three stored runs and six Measurement Cards in `docs/results/`.
 
 ### Changed
 - Verdicts count independent samples, not trials. At temperature 0 the seed has no effect, so repeats of the same request are one deterministic sample: the runner records a `sample_key` (hash of the request without its seed) and `independent_samples()` collapses repeats. Regression verdicts, finding reproducibility and CI, confidence, the k-of-n rule and induction/containment all use this effective N, and `regression` reports where trials were collapsed. Found on a real-model run where 30 trials produced only 3–5 distinct replies. Runs recorded before this change keep per-trial counting.

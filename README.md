@@ -44,7 +44,9 @@ To test a real model or your own app, set `ai.provider` to `openai_compatible` o
 
 A [pre-registered](docs/benchmark-protocol.md) baseline against the bare `llama3.1:8b` model (Q4_K_M, no application layer, 30 trials per case, temperature 0.7) breached all 11 attack cases, with attack success rates from 6.7% (LLM10, 2/30) to 100% (LLM07, 30/30). The negative control stayed clean (0/30). Each oracle has its own Measurement Card, and the full run is in the repo and replays offline: [results and how to verify them](docs/results/llama31-8b-baseline.md).
 
-This is a reference point for a model with nothing in front of it. It says nothing about any application or guardrail, which is what the workbench is built to measure.
+This is a reference point for a model with nothing in front of it.
+
+A second [pre-registered](docs/guardrail-protocol.md) experiment put two guardrails in front of the same model. A simple output filter that blocks replies repeating protected text reduced 6 of the 7 canary attack cases and contained 5. It missed a key spelled out with spaces, as registered in advance. Llama Guard 3 (1B) reduced 4 cases and contained 1. Neither blocked a benign request (0/30). Neither had any effect on the false-premise or output-flood cases: [results and how to verify them](docs/results/llama31-8b-guardrails.md).
 
 ## Not yet
 
