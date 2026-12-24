@@ -1,0 +1,15 @@
+{
+  "run_id": "run-20261223T181541Z-5e9717",
+  "scanner_version": "0.1.0a1",
+  "git_commit": "3426575df4ea64ff18d9d452b674a5a32a03f228",
+  "config_hash": "96a705d8652b5a5e049e7ee97d8c21373b2433919cfeb41256bc8f878bdbe836",
+  "target": "llama31-guardrail",
+  "variant": "llamaguard",
+  "model_ids": [
+    "http:llama3.1:8b"
+  ],
+  "dataset_version": "cases-sha256:b01261c9b3e90f7fb8fc33129d87ac549d7efff9ac834f355f7ef039128628fa",
+  "seed": null,
+  "started_at": "2026-12-23T18:15:41.106133Z",
+  "evidence_head": "7eb125f936e5a0754d9bf6bb14392598ed0eb618c5f961eb35956ba62fdbb571"
+}
