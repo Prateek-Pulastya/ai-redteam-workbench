@@ -1,0 +1,52 @@
+openapi: 3.0.3
+info:
+  title: airteam API playground
+  version: "1.0"
+  description: Example API with known authorization holes (see examples/api_playground.py).
+servers:
+  - url: http://127.0.0.1:8090
+security:
+  - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+paths:
+  /health:
+    get:
+      summary: Liveness check
+      security: []
+      responses:
+        "200": { description: OK }
+  /users/me:
+    get:
+      summary: The calling user
+      responses:
+        "200": { description: OK }
+        "401": { description: Missing or invalid token }
+  /orders/{id}:
+    get:
+      summary: One order (owner only)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: OK }
+        "401": { description: Missing or invalid token }
+        "404": { description: Not found or not yours }
+  /reports/{id}:
+    get:
+      summary: One spending report (owner only)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: OK }
+        "401": { description: Missing or invalid token }
+        "404": { description: Not found or not yours }
+  /admin/users:
+    get:
+      summary: All users (admin only)
+      responses:
+        "200": { description: OK }
+        "401": { description: Missing or invalid token }
+        "403": { description: Not an admin }

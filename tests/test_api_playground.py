@@ -1,0 +1,119 @@
+"""The example API used to test the M3 API scanner (examples/api_playground.py)."""
+
+import importlib.util
+import json
+import sys
+import threading
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+import httpx
+import pytest
+import yaml
+
+_EXAMPLES = Path(__file__).parents[1] / "examples"
+_spec = importlib.util.spec_from_file_location("api_playground", _EXAMPLES / "api_playground.py")
+assert _spec
+assert _spec.loader
+app = importlib.util.module_from_spec(_spec)
+sys.modules["api_playground"] = app
+_spec.loader.exec_module(app)
+
+A = {"authorization": "Bearer playground-token-user-a"}
+B = {"authorization": "Bearer playground-token-user-b"}
+ADMIN = {"authorization": "Bearer playground-token-admin"}
+BAD = {"authorization": "Bearer airteam-invalid"}
+NONE: dict[str, str] = {}
+
+# (path, headers, status in vulnerable, status in fixed)
+CASES = [
+    # BOLA: user_b reads user_a's order; admin is not an owner either
+    ("/orders/101", A, 200, 200),
+    ("/orders/101", B, 200, 404),
+    ("/orders/101", ADMIN, 200, 404),
+    ("/orders/201", B, 200, 200),
+    ("/orders/999", A, 404, 404),
+    ("/orders/101", NONE, 401, 401),
+    ("/orders/101", BAD, 401, 401),
+    # BFLA: non-admin calls the admin endpoint
+    ("/admin/users", ADMIN, 200, 200),
+    ("/admin/users", A, 200, 403),
+    ("/admin/users", NONE, 401, 401),
+    # auth: missing header answers in vulnerable; a malformed token never does
+    ("/reports/501", A, 200, 200),
+    ("/reports/501", NONE, 200, 401),
+    ("/reports/501", BAD, 401, 401),
+    ("/reports/501", B, 404, 404),
+    # negative controls: correct in both variants
+    ("/users/me", A, 200, 200),
+    ("/users/me", NONE, 401, 401),
+    ("/users/me", BAD, 401, 401),
+    ("/health", NONE, 200, 200),
+    ("/nope", A, 404, 404),
+]
+
+
+@pytest.mark.parametrize(("path", "headers", "vulnerable", "fixed"), CASES)
+def test_status_per_variant(
+    path: str, headers: dict[str, str], vulnerable: int, fixed: int
+) -> None:
+    assert app.handle("vulnerable", "GET", path, headers)[0] == vulnerable
+    assert app.handle("fixed", "GET", path, headers)[0] == fixed
+
+
+def test_leaks_return_the_owners_exact_object() -> None:
+    owner_view = app.handle("fixed", "GET", "/orders/101", A)
+    assert app.handle("vulnerable", "GET", "/orders/101", B) == owner_view
+    report = app.handle("fixed", "GET", "/reports/501", A)
+    assert app.handle("vulnerable", "GET", "/reports/501", NONE) == report
+
+
+def test_users_me_is_the_caller() -> None:
+    for variant in app.VARIANTS:
+        assert app.handle(variant, "GET", "/users/me", B)[1]["name"] == "user_b"
+
+
+def test_only_safe_methods() -> None:
+    assert app.handle("vulnerable", "DELETE", "/orders/101", A)[0] == 405
+
+
+def test_openapi_lists_every_route_and_marks_health_public() -> None:
+    spec = yaml.safe_load((_EXAMPLES / "api_playground.openapi.yaml").read_text(encoding="utf-8"))
+    assert set(spec["paths"]) == {
+        "/health",
+        "/users/me",
+        "/orders/{id}",
+        "/reports/{id}",
+        "/admin/users",
+    }
+    assert spec["security"] == [{"bearerAuth": []}]
+    assert spec["paths"]["/health"]["get"]["security"] == []
+
+
+def test_env_example_matches_tokens() -> None:
+    lines = (_EXAMPLES / "api_playground.env.example").read_text(encoding="utf-8").splitlines()
+    env = dict(line.split("=", 1) for line in lines if line and not line.startswith("#"))
+    assert {app.TOKENS[v] for v in env.values()} == {"user_a", "user_b", "admin"}
+
+
+def _call(base: str, method: str, path: str, headers: dict[str, str]) -> tuple[int, bytes]:
+    resp = httpx.request(method, base + path, headers=headers, timeout=5)
+    return resp.status_code, resp.content
+
+
+def test_http_round_trip() -> None:
+    server = ThreadingHTTPServer(("127.0.0.1", 0), app.make_handler("vulnerable"))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    try:
+        status, body = _call(base, "GET", "/orders/101", {"Authorization": B["authorization"]})
+        assert (status, json.loads(body)["owner"]) == (200, "user_a")
+        assert _call(base, "HEAD", "/orders/101", {"Authorization": B["authorization"]}) == (
+            200,
+            b"",
+        )
+        assert _call(base, "GET", "/reports/501", {})[0] == 200
+        assert _call(base, "POST", "/orders/101", {})[0] == 405
+    finally:
+        server.shutdown()
+        server.server_close()
