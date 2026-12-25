@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 import yaml
 
-from airteam.api.openapi import Operation, load_operations
+from airteam.api.openapi import Operation, check_functions, load_operations
 from airteam.core.config import ConfigError
 
 PLAYGROUND = Path(__file__).resolve().parents[1] / "examples" / "api_playground.openapi.yaml"
@@ -106,6 +106,13 @@ def test_path_level_and_ref_parameters(tmp_path: Path) -> None:
 def test_invalid_files(tmp_path: Path, doc: Any, message: str) -> None:
     with pytest.raises(ConfigError, match=re.escape(message)):
         load_operations(write(tmp_path, doc))
+
+
+def test_check_functions_against_playground() -> None:
+    ops = load_operations(PLAYGROUND)
+    check_functions({"GET /admin/users": ("admin",), "GET /orders/{id}": ()}, ops)
+    with pytest.raises(ConfigError, match=re.escape("['DELETE /admin/users', 'GET /admin']")):
+        check_functions({"GET /admin": ("admin",), "DELETE /admin/users": ("admin",)}, ops)
 
 
 def test_unreadable_and_unparseable(tmp_path: Path) -> None:

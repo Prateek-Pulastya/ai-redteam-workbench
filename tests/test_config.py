@@ -83,6 +83,36 @@ def test_ownership_must_reference_declared_identity() -> None:
         AirteamConfig.model_validate(data)
 
 
+def test_template_functions_loaded() -> None:
+    cfg = AirteamConfig.model_validate(_cfg())
+    assert cfg.api is not None
+    assert cfg.api.functions == {"GET /admin/users": ("admin",)}
+
+
+@pytest.mark.parametrize(
+    ("functions", "message"),
+    [
+        ({"get /admin/users": ["admin"]}, "upper-case method"),
+        ({"GET admin/users": ["admin"]}, "upper-case method"),
+        ({"FETCH /admin/users": ["admin"]}, "upper-case method"),
+        ({"GET /admin/users": ["superuser"]}, "superuser"),
+    ],
+)
+def test_invalid_functions(functions: dict[str, list[str]], message: str) -> None:
+    data = _cfg()
+    data["api"]["functions"] = functions
+    with pytest.raises(ValueError, match=message):
+        AirteamConfig.model_validate(data)
+
+
+def test_function_with_no_allowed_role_is_valid() -> None:
+    data = _cfg()
+    data["api"]["functions"] = {"GET /admin/users": []}
+    cfg = AirteamConfig.model_validate(data)
+    assert cfg.api is not None
+    assert cfg.api.functions == {"GET /admin/users": ()}
+
+
 @pytest.mark.parametrize(
     ("host", "scope", "expected"),
     [

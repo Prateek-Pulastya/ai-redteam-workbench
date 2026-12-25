@@ -32,6 +32,8 @@ api:
     - identity: user_b
       resources:
         "/orders/{id}": [201]
+  functions:             # roles allowed per operation; every other identity must be denied
+    "GET /admin/users": [admin]
 
 ai:
   endpoint: http://localhost:8000/chat
