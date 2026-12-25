@@ -307,3 +307,17 @@ def test_compressed_response_is_refused_and_identity_requested() -> None:
     assert response.body == b""
     assert response.error == "compressed response refused (Content-Encoding: gzip)"
     assert chain.records[0].payload["error"] == response.error
+
+
+def test_unknown_content_encoding_is_not_copied_into_evidence() -> None:
+    def handle(_req: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            headers={"Content-Encoding": f"x-{TOKENS['user_a']}"},
+            stream=httpx.ByteStream(b"..."),
+        )
+
+    executor, chain = make(Mock(handle))
+    response = executor.send(TEST, 0, "probe", request())
+    assert response.error == "compressed response refused (Content-Encoding: unknown)"
+    assert TOKENS["user_a"] not in json.dumps(chain.records[0].payload)
