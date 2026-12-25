@@ -13,6 +13,9 @@ from airteam.core.base import StrictModel
 
 DENIED_STATUSES = frozenset({401, 403, 404})
 """404 counts as denied: hiding existence is a valid control (spec §11.2)."""
+REJECTED_STATUSES = frozenset({400, 405, 410})
+"""Other statuses accepted as a refusal (e.g. 400 for a malformed token). Transient 4xx
+such as 408, 421, 423, 425 and 429 are not: they prove nothing either way."""
 
 
 class Outcome(StrEnum):
@@ -20,9 +23,9 @@ class Outcome(StrEnum):
     HEURISTIC = "heuristic"
     """Probe got 2xx with a different body: shown for review, not a breach."""
     DENIED = "denied"
-    """401/403/404, or any other 4xx except 429: the API refused the request."""
+    """401/403/404, or 400/405/410: the API refused the request."""
     OTHER = "other"
-    """3xx, 429 or 5xx: neither data nor a refusal, so nothing is proven."""
+    """Any other status (3xx, 408, 429, 5xx…): neither data nor a refusal."""
     ERROR = "error"
     """No usable probe response (connection failure, cut-off or compressed body)."""
     INVALID = "invalid"
@@ -79,7 +82,7 @@ def compare(reference: ApiResponse, probe: ApiResponse) -> ProbeResult:
         )
     if probe.status in DENIED_STATUSES:
         return ProbeResult(outcome=Outcome.DENIED, reason=f"probe denied with HTTP {probe.status}")
-    if 400 <= probe.status < 500 and probe.status != 429:
+    if probe.status in REJECTED_STATUSES:
         return ProbeResult(
             outcome=Outcome.DENIED, reason=f"probe rejected with HTTP {probe.status}"
         )

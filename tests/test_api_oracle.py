@@ -26,7 +26,7 @@ def ok(body: bytes = OWNER_BODY, status: int = 200) -> ApiResponse:
         # Denied: 401, 403 and 404 (hiding existence is a valid control).
         (ok(), ApiResponse(status=401, body=b"{}"), Outcome.DENIED),
         (ok(), ApiResponse(status=403), Outcome.DENIED),
-        # Any other 4xx except 429 is a refusal too.
+        # 400, 405 and 410 are refusals too.
         (ok(), ApiResponse(status=400), Outcome.DENIED),
         (ok(), ApiResponse(status=405, body=b"{}"), Outcome.DENIED),
         # Empty reference body: an empty refusal is not "the same body".
@@ -37,6 +37,9 @@ def ok(body: bytes = OWNER_BODY, status: int = 200) -> ApiResponse:
         # Other statuses: neither data nor a refusal.
         (ok(), ApiResponse(status=302), Outcome.OTHER),
         (ok(), ApiResponse(status=429), Outcome.OTHER),
+        (ok(), ApiResponse(status=408), Outcome.OTHER),
+        (ok(), ApiResponse(status=423), Outcome.OTHER),
+        (ok(), ApiResponse(status=422), Outcome.OTHER),
         (ok(), ApiResponse(status=503, body=b"busy"), Outcome.OTHER),
         # Probe errors: no usable response.
         (ok(), ApiResponse(status=None, error="request timed out"), Outcome.ERROR),
