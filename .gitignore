@@ -15,3 +15,5 @@ htmlcov/
 .env.*
 !.env.example
 /airteam.yaml
+vampi.env
+/fpr-run/
