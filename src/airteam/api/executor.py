@@ -11,10 +11,12 @@ Safety rules enforced here, per request:
 """
 
 import hashlib
+import html
 import json
 import os
 from collections.abc import Mapping, Sequence
 from typing import Literal
+from urllib.parse import quote
 
 import httpx
 from pydantic import JsonValue
@@ -29,6 +31,8 @@ from airteam.engine.budget import BudgetTracker, RateLimiter
 MALFORMED_TOKEN = "airteam-invalid"  # noqa: S105 - deliberately invalid probe value
 BODY_LIMIT = 4096
 """Characters of response body kept in evidence."""
+MAX_BODY_BYTES = 5 * 1024 * 1024
+"""Bytes read from a response (after decompression) before it is cut off."""
 MIN_TRIALS = 2
 
 
@@ -47,7 +51,7 @@ def canonical_body(raw: bytes) -> bytes:
     """JSON re-serialised with sorted keys; anything else unchanged (spec §5)."""
     try:
         return canonical_json(json.loads(raw)).encode("utf-8")
-    except (ValueError, UnicodeDecodeError):
+    except (ValueError, UnicodeDecodeError, RecursionError):
         return raw
 
 
@@ -99,10 +103,26 @@ class Executor:
         self._base = endpoint.rstrip("/")
         self._scope = scope
         self._tokens = dict(tokens)
+        # Redaction patterns, longest first so a token inside another is not half-replaced.
+        variants = {
+            variant: name
+            for name, token in self._tokens.items()
+            for variant in (
+                token,
+                json.dumps(token)[1:-1],
+                json.dumps(token)[1:-1].replace("/", "\\/"),
+                quote(token, safe=""),
+                html.escape(token),
+            )
+        }
+        self._redactions = sorted(variants.items(), key=lambda item: -len(item[0]))
         self._chain = chain
         self._budget = budget
         self._limiter = limiter
-        self._client = client or httpx.Client(timeout=timeout_seconds, follow_redirects=False)
+        # trust_env=False: an HTTP(S)_PROXY variable must not receive the tokens.
+        self._client = client or httpx.Client(
+            timeout=timeout_seconds, follow_redirects=False, trust_env=False
+        )
 
     def send(
         self,
@@ -121,16 +141,33 @@ class Executor:
         self._budget.before_request()
         if self._limiter is not None:
             self._limiter.wait()
+        # Each request carries only its own credential: no cookie from an earlier
+        # identity's response may ride along.
+        self._client.cookies.clear()
         try:
-            raw = self._client.request(request.method, url, headers=headers, follow_redirects=False)
-            response = ApiResponse(status=raw.status_code, body=raw.content)
+            response = self._fetch(request.method, url, headers)
         except httpx.TimeoutException:
             response = ApiResponse(status=None, error="request timed out")
-        except httpx.TransportError as exc:
-            response = ApiResponse(status=None, error=f"connection failed: {type(exc).__name__}")
+        except httpx.RequestError as exc:
+            response = ApiResponse(status=None, error=f"request failed: {type(exc).__name__}")
 
         self._record(test, trial, role, request, response)
         return response
+
+    def _fetch(self, method: str, url: httpx.URL, headers: dict[str, str]) -> ApiResponse:
+        chunks: list[bytes] = []
+        size = 0
+        with self._client.stream(method, url, headers=headers, follow_redirects=False) as raw:
+            for chunk in raw.iter_bytes():
+                size += len(chunk)
+                if size > MAX_BODY_BYTES:
+                    return ApiResponse(
+                        status=raw.status_code,
+                        body=b"".join(chunks),
+                        error=f"response body larger than {MAX_BODY_BYTES} bytes; cut off",
+                    )
+                chunks.append(chunk)
+            return ApiResponse(status=raw.status_code, body=b"".join(chunks))
 
     def _auth_header(self, request: PlannedRequest) -> dict[str, str]:
         if request.credential == "none":
@@ -151,8 +188,8 @@ class Executor:
     ) -> None:
         # Redact before truncating, so a token cut at the limit cannot leak a prefix.
         body = response.body.decode("utf-8", errors="replace")
-        for name, token in self._tokens.items():
-            body = body.replace(token, f"[REDACTED:{name}]")
+        for variant, name in self._redactions:
+            body = body.replace(variant, f"[REDACTED:{name}]")
         payload: dict[str, JsonValue] = {
             "test_id": test.id,
             "kind": test.kind.value,

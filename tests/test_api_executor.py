@@ -159,7 +159,7 @@ def test_transport_error_is_recorded() -> None:
 
     executor, chain = make(httpx.MockTransport(handle))
     response = executor.send(TEST, 0, "probe", request())
-    assert response == ApiResponse(status=None, error="connection failed: ConnectError")
+    assert response == ApiResponse(status=None, error="request failed: ConnectError")
     assert chain.records[0].payload["status"] is None
 
 
@@ -203,3 +203,76 @@ def test_endpoint_base_path_is_kept() -> None:
     executor, _ = make(echo(seen), endpoint="http://127.0.0.1:8090/api/")
     executor.send(TEST, 0, "probe", request())
     assert str(seen[0].url) == "http://127.0.0.1:8090/api/orders/101"
+
+
+def test_cookie_from_one_identity_is_not_sent_by_the_next() -> None:
+    seen: list[httpx.Request] = []
+
+    def handle(req: httpx.Request) -> httpx.Response:
+        seen.append(req)
+        return httpx.Response(200, headers={"Set-Cookie": "session=owner-session"}, text="ok")
+
+    executor, _ = make(httpx.MockTransport(handle))
+    executor.send(TEST, 0, "reference", request("user_a"))
+    executor.send(TEST, 0, "probe", request("user_b"))
+    assert "cookie" not in seen[1].headers
+
+
+@pytest.mark.parametrize(
+    "echoed",
+    [
+        '{"t": "tok/en+with=chars"}',  # raw
+        '{"t": "tok\\/en+with=chars"}',  # JSON-escaped slash
+        "t=tok%2Fen%2Bwith%3Dchars",  # URL-encoded
+    ],
+)
+def test_encoded_token_variants_are_redacted(echoed: str) -> None:
+    chain = EvidenceChain()
+    executor = Executor(
+        ENDPOINT,
+        ("127.0.0.1",),
+        {"user_a": "tok/en+with=chars"},
+        chain,
+        BudgetTracker(ScanBudget()),
+        client=httpx.Client(
+            transport=httpx.MockTransport(lambda _r: httpx.Response(200, text=echoed))
+        ),
+    )
+    executor.send(TEST, 0, "probe", request("user_a"))
+    stored = chain.records[0].payload["body"]
+    assert isinstance(stored, str)
+    assert "[REDACTED:user_a]" in stored
+    assert "tok" not in stored
+
+
+def test_oversized_body_is_cut_off_and_recorded(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("airteam.api.executor.MAX_BODY_BYTES", 10)
+    executor, chain = make(httpx.MockTransport(lambda _r: httpx.Response(200, text="y" * 50)))
+    response = executor.send(TEST, 0, "probe", request())
+    assert response.status == 200
+    assert response.error is not None
+    assert "cut off" in response.error
+    assert len(response.body) <= 10
+    assert chain.records[0].payload["error"] == response.error
+
+
+def test_other_request_errors_are_recorded() -> None:
+    def handle(req: httpx.Request) -> httpx.Response:
+        raise httpx.DecodingError("bad gzip", request=req)
+
+    executor, chain = make(httpx.MockTransport(handle))
+    assert executor.send(TEST, 0, "probe", request()).error == "request failed: DecodingError"
+    assert len(chain.records) == 1
+
+
+def test_deeply_nested_json_falls_back_to_raw() -> None:
+    deep = b"[" * 100_000 + b"]" * 100_000
+    assert canonical_body(deep) == deep
+
+
+def test_default_client_ignores_proxy_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HTTP_PROXY", "http://proxy.invalid:3128")
+    executor = Executor(
+        ENDPOINT, ("127.0.0.1",), TOKENS, EvidenceChain(), BudgetTracker(ScanBudget())
+    )
+    assert executor._client.trust_env is False
