@@ -261,3 +261,64 @@ def test_heuristic_outcome_is_inconclusive(tmp_path: Path, monkeypatch: pytest.M
     assert Outcome.HEURISTIC in {o.verdict.outcome for o in result.outcomes}
     assert [o.finding for o in result.outcomes if o.finding] == []
     assert result.exit_code is ExitCode.INCONCLUSIVE
+
+
+def _patched(monkeypatch: pytest.MonkeyPatch, status: int, leak: bool) -> None:
+    """Fixed variant, except BOLA probes on orders get ``status`` (with the order if leak)."""
+    real = playground.handle
+
+    def handle(variant: str, method: str, path: str, headers: dict[str, str]) -> Any:
+        code, body = real("fixed", method, path, headers)
+        if code == 404 and path.startswith("/orders/") and playground.caller(headers):
+            order = playground.ORDERS[int(path.rsplit("/", 1)[1])]
+            return status, order if leak else {"error": "unavailable"}
+        return code, body
+
+    monkeypatch.setattr(playground, "handle", handle)
+
+
+@pytest.mark.usefixtures("tokens")
+def test_error_status_carrying_the_owner_object_is_a_breach(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _patched(monkeypatch, 500, leak=True)
+    for endpoint in serve("fixed"):
+        result = scan(tmp_path, endpoint, "fixed")
+    assert result.per_class()[TestClass.BOLA] == (10, 6)
+    assert result.exit_code is ExitCode.POLICY_VIOLATION
+
+
+@pytest.mark.usefixtures("tokens")
+def test_server_error_without_data_is_inconclusive(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _patched(monkeypatch, 503, leak=False)
+    for endpoint in serve("fixed"):
+        result = scan(tmp_path, endpoint, "fixed")
+    assert Outcome.OTHER in {o.verdict.outcome for o in result.outcomes}
+    assert [o.finding for o in result.outcomes if o.finding] == []
+    assert result.exit_code is ExitCode.INCONCLUSIVE
+
+
+@pytest.mark.usefixtures("tokens")
+def test_untested_configured_coverage_is_inconclusive(tmp_path: Path, fixed: str) -> None:
+    data = config(fixed, "fixed")
+    data["api"]["functions"] = {"GET /admin/users": ["admin"], "GET /reports/{id}": ["admin"]}
+    data["api"]["ownership"] = [
+        {"identity": "user_a", "resources": {"/orders/{id}": [101]}},
+        {"identity": "user_b", "resources": {"/orders/{id}": [201]}},
+    ]
+    result = run_api_scan(
+        AirteamConfig.model_validate(data), tmp_path, RunStore(tmp_path / "results")
+    )
+    assert any(n.blocking for n in result.plan.not_run)
+    assert [o.finding for o in result.outcomes if o.finding] == []
+    assert result.exit_code is ExitCode.INCONCLUSIVE
+
+
+@pytest.mark.usefixtures("tokens")
+def test_ownership_path_missing_from_openapi_is_a_config_error(tmp_path: Path, fixed: str) -> None:
+    data = config(fixed, "fixed")
+    data["api"]["ownership"][0]["resources"]["/invoices/{id}"] = [9]
+    with pytest.raises(ConfigError, match="invoices"):
+        run_api_scan(AirteamConfig.model_validate(data), tmp_path, RunStore(tmp_path / "r"))

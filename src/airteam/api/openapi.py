@@ -6,7 +6,7 @@ only inside the same file (``#/...``); anything else is a config error.
 """
 
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -91,6 +91,13 @@ def check_functions(functions: Mapping[str, object], operations: tuple[Operation
     missing = sorted(set(functions) - {op.key for op in operations})
     if missing:
         raise ConfigError(f"api.functions names operations not in the OpenAPI file: {missing}")
+
+
+def check_ownership(templates: Iterable[str], operations: tuple[Operation, ...]) -> None:
+    """Every ``api.ownership`` path template must appear in the OpenAPI file."""
+    missing = sorted(set(templates) - {op.template for op in operations})
+    if missing:
+        raise ConfigError(f"api.ownership names paths not in the OpenAPI file: {missing}")
 
 
 def _is_protected(security: Any, where: str) -> bool:

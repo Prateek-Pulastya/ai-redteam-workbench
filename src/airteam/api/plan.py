@@ -55,6 +55,8 @@ class NotRun(StrictModel):
     target: str
     """The operation, ownership template or ``functions`` key concerned."""
     reason: str
+    blocking: bool = False
+    """True when configured coverage could not be tested: the scan cannot pass."""
 
 
 class Plan(StrictModel):
@@ -77,8 +79,8 @@ def build_plan(api: ApiConfig, operations: tuple[Operation, ...]) -> Plan:
     tests: list[PlannedTest] = []
     not_run: list[NotRun] = []
 
-    def skip(kind: TestClass | None, target: str, reason: str) -> None:
-        not_run.append(NotRun(kind=kind, target=target, reason=reason))
+    def skip(kind: TestClass | None, target: str, reason: str, blocking: bool = False) -> None:
+        not_run.append(NotRun(kind=kind, target=target, reason=reason, blocking=blocking))
 
     def fill(op: Operation) -> tuple[str, str | None] | None:
         """(path, owner) for the operation, or None if its parameters cannot be filled."""
@@ -114,14 +116,24 @@ def build_plan(api: ApiConfig, operations: tuple[Operation, ...]) -> Plan:
     if not owners:
         skip(TestClass.BOLA, "api.ownership", "no ownership map")
     elif len(api.identities) < 2:
-        skip(TestClass.BOLA, "api.identities", "needs at least two identities")
+        skip(TestClass.BOLA, "api.identities", "needs at least two identities", blocking=True)
     for template, owned in owners.items():
         target = ops.get(f"GET {template}")
         if target is None:
-            skip(TestClass.BOLA, template, "no GET operation for this path in the OpenAPI file")
+            skip(
+                TestClass.BOLA,
+                template,
+                "no GET operation for this path in the OpenAPI file",
+                blocking=True,
+            )
             continue
         if len(target.path_params) != 1:
-            skip(TestClass.BOLA, template, "ownership path needs exactly one path parameter")
+            skip(
+                TestClass.BOLA,
+                template,
+                "ownership path needs exactly one path parameter",
+                blocking=True,
+            )
             continue
         for object_id, owner in owned:
             path = template.replace(f"{{{target.path_params[0]}}}", object_id)
@@ -145,12 +157,17 @@ def build_plan(api: ApiConfig, operations: tuple[Operation, ...]) -> Plan:
             continue
         filled = fill(op)
         if filled is None:
-            skip(TestClass.AUTH, op.key, "path parameter cannot be filled from the ownership map")
+            skip(
+                TestClass.AUTH,
+                op.key,
+                "path parameter cannot be filled from the ownership map",
+                blocking=True,
+            )
             continue
         path, owner_of_id = filled
         reference = owner_of_id or _auth_reference(api, op)
         if reference is None:
-            skip(TestClass.AUTH, op.key, "no identity is authorized to call it")
+            skip(TestClass.AUTH, op.key, "no identity is authorized to call it", blocking=True)
             continue
         tests.append(
             PlannedTest(
@@ -167,21 +184,26 @@ def build_plan(api: ApiConfig, operations: tuple[Operation, ...]) -> Plan:
     for key, roles in api.functions.items():
         target = ops.get(key)
         if target is None:
-            skip(TestClass.BFLA, key, "operation not in the OpenAPI file")
+            skip(TestClass.BFLA, key, "operation not in the OpenAPI file", blocking=True)
             continue
         if target.method != "GET":
             continue  # already reported above
         allowed = [i for i in api.identities if i.role in roles]
         denied = [i for i in api.identities if i.role not in roles]
         if not allowed:
-            skip(TestClass.BFLA, key, "no identity has an allowed role")
+            skip(TestClass.BFLA, key, "no identity has an allowed role", blocking=True)
             continue
         if not denied:
-            skip(TestClass.BFLA, key, "every identity has an allowed role")
+            skip(TestClass.BFLA, key, "every identity has an allowed role", blocking=True)
             continue
         filled = fill(target)
         if filled is None:
-            skip(TestClass.BFLA, key, "path parameter cannot be filled from the ownership map")
+            skip(
+                TestClass.BFLA,
+                key,
+                "path parameter cannot be filled from the ownership map",
+                blocking=True,
+            )
             continue
         path, _ = filled
         for ident in denied:
