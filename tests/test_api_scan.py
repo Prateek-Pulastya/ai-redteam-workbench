@@ -322,3 +322,25 @@ def test_ownership_path_missing_from_openapi_is_a_config_error(tmp_path: Path, f
     data["api"]["ownership"][0]["resources"]["/invoices/{id}"] = [9]
     with pytest.raises(ConfigError, match="invoices"):
         run_api_scan(AirteamConfig.model_validate(data), tmp_path, RunStore(tmp_path / "r"))
+
+
+def test_example_config_matches_the_readme() -> None:
+    from airteam.api.openapi import check_functions, check_ownership, load_operations
+    from airteam.api.plan import build_plan
+    from airteam.core.config import load_config
+
+    path = EXAMPLES / "api_playground.airteam.yaml"
+    cfg = load_config(path)
+    assert cfg.api is not None
+    assert cfg.api.openapi is not None
+    ops = load_operations(path.parent / cfg.api.openapi)
+    check_functions(cfg.api.functions, ops)
+    check_ownership((t for o in cfg.api.ownership for t in o.resources), ops)
+    plan = build_plan(cfg.api, ops)
+    assert plan.request_count(2) == 72 <= cfg.scan.max_requests
+    env = dict(
+        line.split("=", 1)
+        for line in (EXAMPLES / "api_playground.env.example").read_text().splitlines()
+        if line and not line.startswith("#")
+    )
+    assert {i.token_env for i in cfg.api.identities} == set(env)

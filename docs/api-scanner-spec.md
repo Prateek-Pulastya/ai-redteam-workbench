@@ -1,6 +1,6 @@
 # M3 spec: API authorization scanner
 
-Status: **draft**, 2026-12-24. Implements the API half of project spec v1.1 §0A.15 M3. Where this file and the project spec disagree, this file is the narrower, buildable version and says why.
+Status: **implemented** (M3 steps 1-7, 2026-12-25; see §12 for where the build differs). Drafted 2026-12-24. Implements the API half of project spec v1.1 §0A.15 M3. Where this file and the project spec disagree, this file is the narrower, buildable version and says why.
 
 ## 1. Goal
 
@@ -145,3 +145,15 @@ Publishing an FPR number beyond the playground self-test follows §0A.17: a prot
 1. **2 trials vs 1 + `replay --live`.** Two trials doubles requests for a deterministic API. The alternative is one trial, reported as High, and Confirmed only after a replay. This draft picks 2 trials for simplicity.
 2. **404 as denial.** Counting 404 as denied means a BOLA that answers 404 for real-but-foreign objects and 200 for own objects is handled correctly. But an API that 404s *everything* for the probe identity also passes. That is correct behaviour for authorization; it is not this scanner's job to test that the API works.
 3. **Partial leaks** (§5): accepted as a known gap until API3.
+
+## 12. As built
+
+Changes made while building, mostly from security review of the executor and the verdict logic:
+
+- **Outcomes** (§5). The oracle compares the body before the status: a probe whose body equals a non-empty reference body is a breach at any status, so an error page carrying the owner's object is caught. Denied is 401/403/404 plus 400, 405 and 410. Every other status (3xx, 408, 429, 5xx...) is `other`, and a probe with no usable response is `error`.
+- **Exit codes** (§6). A scan passes (exit 0) only when every test is a proven denial. `heuristic`, `other`, `error`, `invalid` and `flaky` make it exit 3, as does a scan that ran no tests, a budget stop, or configured coverage that could not be tested (`NotRun.blocking`: unfillable parameters, roles nobody or everybody has, fewer than two identities). Expected skips (public operations, `HEAD`, write methods, no ownership map or `functions`) do not block.
+- **Confirmed per probe** (§6). A probe that breached in every trial confirms the test even if another probe in it was flaky or failed (e.g. a no-token breach next to a timed-out malformed-token probe).
+- **Config checks** (§3). `api.functions` keys and ownership paths must both exist in the OpenAPI file (exit 2 otherwise).
+- **Executor** (§7). Proxy environment variables are ignored, cookies are cleared before every request, `Accept-Encoding: identity` is sent and a still-compressed response is refused, bodies are capped at 5 MiB of wire bytes, and tokens are redacted from bodies and error text in raw, percent-, JSON- and HTML-encoded forms before truncation.
+- **Trials** (§6). Each trial is also stored as a common `trial` record, so findings use the shared confidence rules and `replay --evidence` reads API runs unchanged.
+
