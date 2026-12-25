@@ -74,7 +74,9 @@ _CLASSES = {
     ),
 }
 
-_INCONCLUSIVE = {Outcome.INVALID, Outcome.FLAKY, Outcome.ERROR}
+_INCONCLUSIVE = {Outcome.INVALID, Outcome.FLAKY, Outcome.ERROR, Outcome.HEURISTIC}
+"""Outcomes that prove neither a breach nor a denial. ``heuristic`` (2xx with another
+body) needs a human look; ``other`` (400, 3xx, 5xx) returned no data, so it passes."""
 
 
 @dataclass(frozen=True)
@@ -173,10 +175,14 @@ def run_api_scan(
     path = store.save(meta, chain, findings)
     if any(f.severity in cfg.policy.fail_on for f in findings):
         code = ExitCode.POLICY_VIOLATION
-    elif not complete or any(
-        o.verdict.outcome in _INCONCLUSIVE
-        or (o.verdict.outcome is Outcome.BREACH and o.finding is None)  # fail closed
-        for o in outcomes
+    elif (
+        not complete
+        or not outcomes
+        or any(
+            o.verdict.outcome in _INCONCLUSIVE
+            or (o.verdict.outcome is Outcome.BREACH and o.finding is None)  # fail closed
+            for o in outcomes
+        )
     ):
         code = ExitCode.INCONCLUSIVE
     else:

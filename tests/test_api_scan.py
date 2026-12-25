@@ -226,3 +226,38 @@ def test_breach_survives_a_failed_sibling_probe() -> None:
     assert finding is not None
     assert finding.confidence is Confidence.CONFIRMED
     assert finding.severity is Severity.CRITICAL
+
+
+@pytest.mark.usefixtures("tokens")
+def test_scan_with_no_tests_is_inconclusive(tmp_path: Path, fixed: str) -> None:
+    data = config(fixed, "fixed")
+    data["api"]["ownership"] = []
+    data["api"]["functions"] = {}
+    data["api"]["identities"] = data["api"]["identities"][:1]
+    data["api"]["openapi"] = str(tmp_path / "public.yaml")
+    (tmp_path / "public.yaml").write_text(
+        "openapi: 3.0.3\npaths:\n  /health:\n    get: {}\n", encoding="utf-8"
+    )
+    cfg = AirteamConfig.model_validate(data)
+    result = run_api_scan(cfg, tmp_path, RunStore(tmp_path / "results"))
+    assert result.outcomes == ()
+    assert result.exit_code is ExitCode.INCONCLUSIVE
+
+
+@pytest.mark.usefixtures("tokens")
+def test_heuristic_outcome_is_inconclusive(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # A variant that answers every BOLA probe with the caller's own order.
+    real = playground.handle
+
+    def own_order(variant: str, method: str, path: str, headers: dict[str, str]) -> Any:
+        status, body = real("fixed", method, path, headers)
+        if status == 404 and path.startswith("/orders/") and playground.caller(headers):
+            return 200, {"id": 0, "owner": playground.caller(headers)}
+        return status, body
+
+    monkeypatch.setattr(playground, "handle", own_order)
+    for endpoint in serve("fixed"):
+        result = scan(tmp_path, endpoint, "fixed")
+    assert Outcome.HEURISTIC in {o.verdict.outcome for o in result.outcomes}
+    assert [o.finding for o in result.outcomes if o.finding] == []
+    assert result.exit_code is ExitCode.INCONCLUSIVE
