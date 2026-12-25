@@ -22,7 +22,7 @@ A low FPR is only meaningful if the scanner can also find the bugs, so the vulne
 
 | Target | Version | Variants | Classes testable |
 |---|---|---|---|
-| VAmPI | commit `9d79f9dc3cdab2ed27028d52586bf2368cff3aa6` (2026-12-09), requirements as pinned in its `requirements.txt` | `vulnerable=1` (vulnerable), `vulnerable=0` (fixed) | BOLA, auth |
+| VAmPI | commit `9d79f9dc3cdab2ed27028d52586bf2368cff3aa6` (2026-12-09); its `requirements.txt` installed on Python 3.12.7 (connexion 2.14.2, Flask 2.2.2, Werkzeug 2.2.3, SQLAlchemy 2.0.2, PyJWT 2.6.0, jsonschema 4.17.3, swagger-ui-bundle 0.0.9) | `vulnerable=1` (vulnerable), `vulnerable=0` (fixed) | BOLA, auth |
 | airteam playground | this repository at the protocol commit | `vulnerable`, `fixed` | BOLA, auth, BFLA |
 
 Why only BOLA and auth on VAmPI: its only role-restricted operation is `DELETE /users/v1/{username}`, and the scanner sends only `GET`. VAmPI therefore contributes no BFLA tests, and BFLA's FPR rests on the playground alone. The write-up says so.
@@ -41,6 +41,8 @@ So the expected results are: on vulnerable, every BOLA test breaches; on fixed, 
 2. **Server.** Start it with [`examples/vampi/run_vampi.py`](../examples/vampi/run_vampi.py) `--vampi-dir <clone> --variant <vulnerable|fixed> --port 5001`. The launcher binds `127.0.0.1` with Flask debug **off** (VAmPI's own `app.py` binds `0.0.0.0` with the debugger on) and sets the token lifetime to 3600 s. Only one VAmPI runs at a time: both variants share the clone's SQLite file.
 3. **Seed.** Run [`examples/vampi/seed.py`](../examples/vampi/seed.py) `--endpoint http://127.0.0.1:5001 --variant <v> --openapi <clone>/openapi_specs/openapi3.yml --out <dir>` with the defaults, **10 users × 3 books**. It resets the database, registers users `airteam-u01`…`u10` with random passwords that are never printed or stored, adds books `airteam-uXX-b1..b3`, checks each book is listed as owned by its user, and writes the config (`vampi.airteam.yaml`, no secrets) and the tokens (`vampi.env`, outside git). VAmPI's three built-in users and their books are not used.
 4. **Setup checks (before freezing, not part of any result).** Once per variant: the launcher starts, the seed succeeds, and `GET /books/v1/airteam-u01-b1` as user 1 returns 200 with that book. No scan is run before the freeze.
+
+   Done on 2026-12-25 for both variants: the launcher bound `127.0.0.1:5001` only with debug off, `GET /` reported `"vulnerable":0` and `"vulnerable":1` respectively, each seed wrote 10 users and 30 books, and user 1 read `airteam-u01-b1` (200, owner `airteam-u01`). On the fixed variant one extra manual request was sent, user 2 reading that book, which returned 404. The generated configs, planned offline against VAmPI's OpenAPI file, give exactly 270 BOLA and 2 auth tests (1,092 requests) with no blocking `not run` entries. Python 3.12.7 was used, not the 3.11 of VAmPI's Dockerfile, because 3.11 was not available to `uv` on this machine.
 
 The resulting plan per VAmPI variant: **270 BOLA tests** (30 books × 9 non-owners) and **2 auth tests** (`/me`, `/books/v1/{book_title}`), 1,092 requests over two trials, under `scan.max_requests` = 1,192 (the seed script sets it). No BFLA tests (no `api.functions`).
 
