@@ -315,7 +315,8 @@ def _render_api_scan(result: ApiScanResult) -> None:
     for kind, (run, found) in result.per_class().items():
         console.print(f"{kind.value}: {found} finding(s) in {run} test(s)")
     for n in result.plan.not_run:
-        console.print(f"not run: {escape(n.target)}: {escape(n.reason)}")
+        flag = " [yellow](untested coverage: scan cannot pass)[/]" if n.blocking else ""
+        console.print(f"not run: {escape(n.target)}: {escape(n.reason)}{flag}")
     if not result.complete:
         console.print("[yellow]Scan budget exhausted: remaining tests were not run.[/]")
     console.print(f"Stored {result.path}")

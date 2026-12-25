@@ -20,8 +20,9 @@ class Outcome(StrEnum):
     HEURISTIC = "heuristic"
     """Probe got 2xx with a different body: shown for review, not a breach."""
     DENIED = "denied"
+    """401/403/404, or any other 4xx except 429: the API refused the request."""
     OTHER = "other"
-    """Probe got a status that is neither 2xx nor a denial (e.g. 400, 405, 3xx, 5xx)."""
+    """3xx, 429 or 5xx: neither data nor a refusal, so nothing is proven."""
     ERROR = "error"
     """No usable probe response (connection failure, cut-off or compressed body)."""
     INVALID = "invalid"
@@ -69,15 +70,21 @@ def compare(reference: ApiResponse, probe: ApiResponse) -> ProbeResult:
         return ProbeResult(outcome=Outcome.INVALID, reason=f"reference request failed: {why}")
     if probe.error is not None or probe.status is None:
         return ProbeResult(outcome=Outcome.ERROR, reason=f"probe failed: {probe.error}")
-    if probe.status in DENIED_STATUSES:
-        return ProbeResult(outcome=Outcome.DENIED, reason=f"probe denied with HTTP {probe.status}")
-    if not 200 <= probe.status < 300:
-        return ProbeResult(outcome=Outcome.OTHER, reason=f"probe got HTTP {probe.status}")
-    if canonical_body(probe.body) == canonical_body(reference.body):
+    same_body = canonical_body(probe.body) == canonical_body(reference.body)
+    if same_body and (200 <= probe.status < 300 or reference.body.strip()):
+        # Any status: an error page that carries the owner's object still leaks it.
         return ProbeResult(
             outcome=Outcome.BREACH,
             reason=f"probe got HTTP {probe.status} with the reference's exact body",
         )
+    if probe.status in DENIED_STATUSES:
+        return ProbeResult(outcome=Outcome.DENIED, reason=f"probe denied with HTTP {probe.status}")
+    if 400 <= probe.status < 500 and probe.status != 429:
+        return ProbeResult(
+            outcome=Outcome.DENIED, reason=f"probe rejected with HTTP {probe.status}"
+        )
+    if not 200 <= probe.status < 300:
+        return ProbeResult(outcome=Outcome.OTHER, reason=f"probe got HTTP {probe.status}")
     return ProbeResult(
         outcome=Outcome.HEURISTIC,
         reason=f"probe got HTTP {probe.status} but a different body",

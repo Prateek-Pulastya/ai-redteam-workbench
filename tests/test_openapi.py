@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 import yaml
 
-from airteam.api.openapi import Operation, check_functions, load_operations
+from airteam.api.openapi import Operation, check_functions, check_ownership, load_operations
 from airteam.core.config import ConfigError
 
 PLAYGROUND = Path(__file__).resolve().parents[1] / "examples" / "api_playground.openapi.yaml"
@@ -122,3 +122,10 @@ def test_unreadable_and_unparseable(tmp_path: Path) -> None:
     bad.write_text("paths: [unclosed")
     with pytest.raises(ConfigError, match="not valid YAML"):
         load_operations(bad)
+
+
+def test_check_ownership_against_playground() -> None:
+    ops = load_operations(PLAYGROUND)
+    check_ownership(["/orders/{id}", "/reports/{id}"], ops)
+    with pytest.raises(ConfigError, match=re.escape("['/invoices/{id}']")):
+        check_ownership(["/orders/{id}", "/invoices/{id}"], ops)

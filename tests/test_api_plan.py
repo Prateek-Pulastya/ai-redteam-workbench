@@ -184,3 +184,17 @@ def test_request_identity_matches_credential() -> None:
         req("/users/me", None, "identity")
     with pytest.raises(ValueError, match="identity is required"):
         req("/users/me", "user_a", "none")
+
+
+def test_blocking_marks_untested_configured_coverage() -> None:
+    plan = build_plan(api(ownership=[], functions={}), load_operations(PLAYGROUND))
+    blocking = {(n.target, n.reason) for n in plan.not_run if n.blocking}
+    assert (
+        "GET /orders/{id}",
+        "path parameter cannot be filled from the ownership map",
+    ) in blocking
+    benign = {n.target for n in plan.not_run if not n.blocking}
+    assert {"GET /health", "api.ownership", "api.functions"} <= benign
+
+    ops = (op("DELETE", "/orders/{id}"), op("HEAD", "/users/me"))
+    assert not any(n.blocking for n in build_plan(api(functions={}), ops).not_run if n.kind is None)

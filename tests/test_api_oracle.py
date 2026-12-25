@@ -26,11 +26,18 @@ def ok(body: bytes = OWNER_BODY, status: int = 200) -> ApiResponse:
         # Denied: 401, 403 and 404 (hiding existence is a valid control).
         (ok(), ApiResponse(status=401, body=b"{}"), Outcome.DENIED),
         (ok(), ApiResponse(status=403), Outcome.DENIED),
-        (ok(), ApiResponse(status=404, body=OWNER_BODY), Outcome.DENIED),
-        # Other statuses: not data, not a denial code.
+        # Any other 4xx except 429 is a refusal too.
+        (ok(), ApiResponse(status=400), Outcome.DENIED),
+        (ok(), ApiResponse(status=405, body=b"{}"), Outcome.DENIED),
+        # Empty reference body: an empty refusal is not "the same body".
+        (ok(b""), ApiResponse(status=401, body=b""), Outcome.DENIED),
+        # Error statuses carrying the owner's object still leak it.
+        (ok(), ApiResponse(status=404, body=OWNER_BODY), Outcome.BREACH),
+        (ok(), ApiResponse(status=500, body=OWNER_BODY), Outcome.BREACH),
+        # Other statuses: neither data nor a refusal.
         (ok(), ApiResponse(status=302), Outcome.OTHER),
-        (ok(), ApiResponse(status=400), Outcome.OTHER),
-        (ok(), ApiResponse(status=500, body=OWNER_BODY), Outcome.OTHER),
+        (ok(), ApiResponse(status=429), Outcome.OTHER),
+        (ok(), ApiResponse(status=503, body=b"busy"), Outcome.OTHER),
         # Probe errors: no usable response.
         (ok(), ApiResponse(status=None, error="request timed out"), Outcome.ERROR),
         (ok(), ApiResponse(status=200, body=b"{", error="cut off"), Outcome.ERROR),
@@ -83,8 +90,8 @@ def test_judge_auth_reports_worst_probe_and_which_breached() -> None:
     [
         ([DENIED, DENIED], Outcome.DENIED),
         ([DENIED, ok(b"{}")], Outcome.HEURISTIC),
-        ([DENIED, ApiResponse(status=400)], Outcome.OTHER),
-        ([ApiResponse(status=None, error="x"), ApiResponse(status=400)], Outcome.ERROR),
+        ([DENIED, ApiResponse(status=500)], Outcome.OTHER),
+        ([ApiResponse(status=None, error="x"), ApiResponse(status=500)], Outcome.ERROR),
     ],
 )
 def test_judge_rank(probes: list[ApiResponse], outcome: Outcome) -> None:

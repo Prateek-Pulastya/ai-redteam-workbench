@@ -23,7 +23,7 @@ from pydantic import JsonValue
 
 from airteam import __version__
 from airteam.api.executor import ApiResponse, Executor, load_tokens, preflight
-from airteam.api.openapi import check_functions, load_operations
+from airteam.api.openapi import check_functions, check_ownership, load_operations
 from airteam.api.oracle import Outcome, TestVerdict, compare, judge
 from airteam.api.plan import Plan, PlannedTest, TestClass, build_plan
 from airteam.core.config import AirteamConfig, ConfigError
@@ -74,9 +74,8 @@ _CLASSES = {
     ),
 }
 
-_INCONCLUSIVE = {Outcome.INVALID, Outcome.FLAKY, Outcome.ERROR, Outcome.HEURISTIC}
-"""Outcomes that prove neither a breach nor a denial. ``heuristic`` (2xx with another
-body) needs a human look; ``other`` (400, 3xx, 5xx) returned no data, so it passes."""
+_INCONCLUSIVE = {Outcome.INVALID, Outcome.FLAKY, Outcome.ERROR, Outcome.HEURISTIC, Outcome.OTHER}
+"""Outcomes that prove neither a breach nor a denial; only those two let a scan pass."""
 
 
 @dataclass(frozen=True)
@@ -122,6 +121,7 @@ def run_api_scan(
     openapi_path = api.openapi if api.openapi.is_absolute() else config_dir / api.openapi
     operations = load_operations(openapi_path)
     check_functions(api.functions, operations)
+    check_ownership((t for o in api.ownership for t in o.resources), operations)
     plan = build_plan(api, operations)
     preflight(plan, trials, cfg.scan)
     endpoint = str(cfg.target.endpoint)
@@ -178,6 +178,7 @@ def run_api_scan(
     elif (
         not complete
         or not outcomes
+        or any(n.blocking for n in plan.not_run)
         or any(
             o.verdict.outcome in _INCONCLUSIVE
             or (o.verdict.outcome is Outcome.BREACH and o.finding is None)  # fail closed
