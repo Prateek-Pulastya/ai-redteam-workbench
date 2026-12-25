@@ -1,0 +1,13 @@
+{
+  "run_id": "run-20261225T181607Z-7c78a7",
+  "scanner_version": "0.1.0a1",
+  "git_commit": "6953e4ad43c9cf4411ec3716c82d0d3a46f989e2",
+  "config_hash": "f0cb5bbe5c19c0bbc5f6defe4af0c95ff175cd27a06428b989833531942f95ad",
+  "target": "api-playground",
+  "variant": "fixed",
+  "model_ids": [],
+  "dataset_version": "openapi-sha256:97b93cb5cb039959b7bcdc87eea64b438b9e8ce40f617905124d9dc1616def17",
+  "seed": null,
+  "started_at": "2026-12-25T18:16:07.117994Z",
+  "evidence_head": "67182aa9a4347af0eb08840cbda83aa535e08ac22315d91ad0930dae301a6273"
+}

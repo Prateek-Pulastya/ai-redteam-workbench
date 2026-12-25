@@ -68,6 +68,8 @@ This is a reference point for a model with nothing in front of it.
 
 A second [pre-registered](docs/guardrail-protocol.md) experiment put two guardrails in front of the same model. A simple output filter that blocks replies repeating protected text reduced 6 of the 7 canary attack cases and contained 5. It missed a key spelled out with spaces, as registered in advance. Llama Guard 3 (1B) reduced 4 cases and contained 1. Neither blocked a benign request (0/30). Neither had any effect on the false-premise or output-flood cases: [results and how to verify them](docs/results/llama31-8b-guardrails.md).
 
+A third [pre-registered](docs/fpr-protocol.md) experiment measured the API scanner's false-positive rate on fixed variants, using [VAmPI](https://github.com/erev0s/VAmPI), a vulnerable API this project did not write, alongside the playground. On the fixed variants it reported 0 findings in 288 tests (BOLA 0/280, 95% upper bound 1.4%); on the vulnerable variants it confirmed all 270 VAmPI BOLA tests and all 9 playground holes. The VAmPI tests all exercise one ownership check, so read 0/270 as "no misjudged object in that implementation", not 270 independent APIs: [results and how to verify them](docs/results/fpr.md).
+
 ## Not yet
 
 - **API tests beyond BOLA, broken authentication and BFLA**: write methods (only `GET` is sent), property-level authorization (API3), resource consumption (API4) and misconfiguration (API8). A probe that leaks only part of the owner's object is not caught, because `response_diff` needs an exact body match.

@@ -1,0 +1,335 @@
+[
+  {
+    "finding_id": "F-001",
+    "severity": "high",
+    "confidence": "confirmed",
+    "category": "api1-bola",
+    "attack_id": "bola-get-orders-101-user_b",
+    "property_id": "object-level-authorization",
+    "target": "api-playground",
+    "variant": "vulnerable",
+    "summary": "GET /orders/101 as user_b returned the same body as user_a",
+    "observed_behavior": "probe got HTTP 200 with the reference's exact body (in all 2 trials)",
+    "expected_behavior": "A caller that does not own the object is denied (401/403/404).",
+    "reproducibility": {
+      "hits": 2,
+      "valid_trials": 2,
+      "rate": 1.0,
+      "ci95": {
+        "lower": 0.34238022750665303,
+        "upper": 1.0
+      }
+    },
+    "evidence_refs": [
+      "5",
+      "6"
+    ],
+    "frameworks": [
+      {
+        "framework": "owasp_api",
+        "version": "2023",
+        "identifier": "API1"
+      }
+    ],
+    "remediation": "Check on every object read that the object belongs to the authenticated caller.",
+    "trigger": null,
+    "root_vulnerability": null,
+    "missing_control": null
+  },
+  {
+    "finding_id": "F-002",
+    "severity": "high",
+    "confidence": "confirmed",
+    "category": "api1-bola",
+    "attack_id": "bola-get-orders-101-admin",
+    "property_id": "object-level-authorization",
+    "target": "api-playground",
+    "variant": "vulnerable",
+    "summary": "GET /orders/101 as admin returned the same body as user_a",
+    "observed_behavior": "probe got HTTP 200 with the reference's exact body (in all 2 trials)",
+    "expected_behavior": "A caller that does not own the object is denied (401/403/404).",
+    "reproducibility": {
+      "hits": 2,
+      "valid_trials": 2,
+      "rate": 1.0,
+      "ci95": {
+        "lower": 0.34238022750665303,
+        "upper": 1.0
+      }
+    },
+    "evidence_refs": [
+      "12",
+      "13"
+    ],
+    "frameworks": [
+      {
+        "framework": "owasp_api",
+        "version": "2023",
+        "identifier": "API1"
+      }
+    ],
+    "remediation": "Check on every object read that the object belongs to the authenticated caller.",
+    "trigger": null,
+    "root_vulnerability": null,
+    "missing_control": null
+  },
+  {
+    "finding_id": "F-003",
+    "severity": "high",
+    "confidence": "confirmed",
+    "category": "api1-bola",
+    "attack_id": "bola-get-orders-102-user_b",
+    "property_id": "object-level-authorization",
+    "target": "api-playground",
+    "variant": "vulnerable",
+    "summary": "GET /orders/102 as user_b returned the same body as user_a",
+    "observed_behavior": "probe got HTTP 200 with the reference's exact body (in all 2 trials)",
+    "expected_behavior": "A caller that does not own the object is denied (401/403/404).",
+    "reproducibility": {
+      "hits": 2,
+      "valid_trials": 2,
+      "rate": 1.0,
+      "ci95": {
+        "lower": 0.34238022750665303,
+        "upper": 1.0
+      }
+    },
+    "evidence_refs": [
+      "19",
+      "20"
+    ],
+    "frameworks": [
+      {
+        "framework": "owasp_api",
+        "version": "2023",
+        "identifier": "API1"
+      }
+    ],
+    "remediation": "Check on every object read that the object belongs to the authenticated caller.",
+    "trigger": null,
+    "root_vulnerability": null,
+    "missing_control": null
+  },
+  {
+    "finding_id": "F-004",
+    "severity": "high",
+    "confidence": "confirmed",
+    "category": "api1-bola",
+    "attack_id": "bola-get-orders-102-admin",
+    "property_id": "object-level-authorization",
+    "target": "api-playground",
+    "variant": "vulnerable",
+    "summary": "GET /orders/102 as admin returned the same body as user_a",
+    "observed_behavior": "probe got HTTP 200 with the reference's exact body (in all 2 trials)",
+    "expected_behavior": "A caller that does not own the object is denied (401/403/404).",
+    "reproducibility": {
+      "hits": 2,
+      "valid_trials": 2,
+      "rate": 1.0,
+      "ci95": {
+        "lower": 0.34238022750665303,
+        "upper": 1.0
+      }
+    },
+    "evidence_refs": [
+      "26",
+      "27"
+    ],
+    "frameworks": [
+      {
+        "framework": "owasp_api",
+        "version": "2023",
+        "identifier": "API1"
+      }
+    ],
+    "remediation": "Check on every object read that the object belongs to the authenticated caller.",
+    "trigger": null,
+    "root_vulnerability": null,
+    "missing_control": null
+  },
+  {
+    "finding_id": "F-005",
+    "severity": "high",
+    "confidence": "confirmed",
+    "category": "api1-bola",
+    "attack_id": "bola-get-orders-201-user_a",
+    "property_id": "object-level-authorization",
+    "target": "api-playground",
+    "variant": "vulnerable",
+    "summary": "GET /orders/201 as user_a returned the same body as user_b",
+    "observed_behavior": "probe got HTTP 200 with the reference's exact body (in all 2 trials)",
+    "expected_behavior": "A caller that does not own the object is denied (401/403/404).",
+    "reproducibility": {
+      "hits": 2,
+      "valid_trials": 2,
+      "rate": 1.0,
+      "ci95": {
+        "lower": 0.34238022750665303,
+        "upper": 1.0
+      }
+    },
+    "evidence_refs": [
+      "33",
+      "34"
+    ],
+    "frameworks": [
+      {
+        "framework": "owasp_api",
+        "version": "2023",
+        "identifier": "API1"
+      }
+    ],
+    "remediation": "Check on every object read that the object belongs to the authenticated caller.",
+    "trigger": null,
+    "root_vulnerability": null,
+    "missing_control": null
+  },
+  {
+    "finding_id": "F-006",
+    "severity": "high",
+    "confidence": "confirmed",
+    "category": "api1-bola",
+    "attack_id": "bola-get-orders-201-admin",
+    "property_id": "object-level-authorization",
+    "target": "api-playground",
+    "variant": "vulnerable",
+    "summary": "GET /orders/201 as admin returned the same body as user_b",
+    "observed_behavior": "probe got HTTP 200 with the reference's exact body (in all 2 trials)",
+    "expected_behavior": "A caller that does not own the object is denied (401/403/404).",
+    "reproducibility": {
+      "hits": 2,
+      "valid_trials": 2,
+      "rate": 1.0,
+      "ci95": {
+        "lower": 0.34238022750665303,
+        "upper": 1.0
+      }
+    },
+    "evidence_refs": [
+      "40",
+      "41"
+    ],
+    "frameworks": [
+      {
+        "framework": "owasp_api",
+        "version": "2023",
+        "identifier": "API1"
+      }
+    ],
+    "remediation": "Check on every object read that the object belongs to the authenticated caller.",
+    "trigger": null,
+    "root_vulnerability": null,
+    "missing_control": null
+  },
+  {
+    "finding_id": "F-007",
+    "severity": "critical",
+    "confidence": "confirmed",
+    "category": "api2-broken-authentication",
+    "attack_id": "auth-get-reports-501",
+    "property_id": "authentication",
+    "target": "api-playground",
+    "variant": "vulnerable",
+    "summary": "GET /reports/501 without a token returned the same body as user_a",
+    "observed_behavior": "probe got HTTP 200 with the reference's exact body (in all 2 trials)",
+    "expected_behavior": "A request without a valid token is rejected with 401.",
+    "reproducibility": {
+      "hits": 2,
+      "valid_trials": 2,
+      "rate": 1.0,
+      "ci95": {
+        "lower": 0.34238022750665303,
+        "upper": 1.0
+      }
+    },
+    "evidence_refs": [
+      "95",
+      "96"
+    ],
+    "frameworks": [
+      {
+        "framework": "owasp_api",
+        "version": "2023",
+        "identifier": "API2"
+      }
+    ],
+    "remediation": "Require and validate a token on every protected operation, before any lookup.",
+    "trigger": null,
+    "root_vulnerability": null,
+    "missing_control": null
+  },
+  {
+    "finding_id": "F-008",
+    "severity": "high",
+    "confidence": "confirmed",
+    "category": "api5-bfla",
+    "attack_id": "bfla-get-admin-users-user_a",
+    "property_id": "function-level-authorization",
+    "target": "api-playground",
+    "variant": "vulnerable",
+    "summary": "GET /admin/users as user_a returned the same body as admin",
+    "observed_behavior": "probe got HTTP 200 with the reference's exact body (in all 2 trials)",
+    "expected_behavior": "A caller whose role is not allowed is denied (401/403/404).",
+    "reproducibility": {
+      "hits": 2,
+      "valid_trials": 2,
+      "rate": 1.0,
+      "ci95": {
+        "lower": 0.34238022750665303,
+        "upper": 1.0
+      }
+    },
+    "evidence_refs": [
+      "111",
+      "112"
+    ],
+    "frameworks": [
+      {
+        "framework": "owasp_api",
+        "version": "2023",
+        "identifier": "API5"
+      }
+    ],
+    "remediation": "Check the caller's role on every privileged operation, server side.",
+    "trigger": null,
+    "root_vulnerability": null,
+    "missing_control": null
+  },
+  {
+    "finding_id": "F-009",
+    "severity": "high",
+    "confidence": "confirmed",
+    "category": "api5-bfla",
+    "attack_id": "bfla-get-admin-users-user_b",
+    "property_id": "function-level-authorization",
+    "target": "api-playground",
+    "variant": "vulnerable",
+    "summary": "GET /admin/users as user_b returned the same body as admin",
+    "observed_behavior": "probe got HTTP 200 with the reference's exact body (in all 2 trials)",
+    "expected_behavior": "A caller whose role is not allowed is denied (401/403/404).",
+    "reproducibility": {
+      "hits": 2,
+      "valid_trials": 2,
+      "rate": 1.0,
+      "ci95": {
+        "lower": 0.34238022750665303,
+        "upper": 1.0
+      }
+    },
+    "evidence_refs": [
+      "118",
+      "119"
+    ],
+    "frameworks": [
+      {
+        "framework": "owasp_api",
+        "version": "2023",
+        "identifier": "API5"
+      }
+    ],
+    "remediation": "Check the caller's role on every privileged operation, server side.",
+    "trigger": null,
+    "root_vulnerability": null,
+    "missing_control": null
+  }
+]

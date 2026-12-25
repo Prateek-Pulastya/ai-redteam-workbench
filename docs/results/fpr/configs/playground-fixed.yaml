@@ -1,0 +1,37 @@
+# airteam config for the API playground (examples/api_playground.py).
+# Tokens are read from the variables named here; load them from api_playground.env.example.
+
+project:
+  name: api-playground
+
+target:
+  name: api-playground
+  type: api
+  endpoint: http://127.0.0.1:8090
+  variant: fixed   # label only: the server's --variant decides the behaviour
+  authorization:
+    mode: local
+    scope:
+      - 127.0.0.1
+
+api:
+  openapi: ../../examples/api_playground.openapi.yaml   # relative to this file
+  identities:
+    - { name: user_a, token_env: USER_A_TOKEN, role: user }
+    - { name: user_b, token_env: USER_B_TOKEN, role: user }
+    - { name: admin, token_env: ADMIN_TOKEN, role: admin }
+  ownership:
+    - identity: user_a
+      resources:
+        "/orders/{id}": [101, 102]
+        "/reports/{id}": [501]
+    - identity: user_b
+      resources:
+        "/orders/{id}": [201]
+        "/reports/{id}": [601]
+  functions:
+    "GET /admin/users": [admin]
+
+scan:
+  max_requests: 200          # the plan needs 72 (16 tests x 2 trials)
+  rate_limit_per_second: 50  # local server; keep the default (5) for real targets

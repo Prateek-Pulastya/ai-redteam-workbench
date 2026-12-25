@@ -1,0 +1,13 @@
+{
+  "run_id": "run-20261225T181442Z-b9f754",
+  "scanner_version": "0.1.0a1",
+  "git_commit": "6953e4ad43c9cf4411ec3716c82d0d3a46f989e2",
+  "config_hash": "2ce8151479c0af7240bed06d7aac307884afdd355844176451a03cdb3ae816e8",
+  "target": "vampi",
+  "variant": "vulnerable",
+  "model_ids": [],
+  "dataset_version": "openapi-sha256:835fcfc6f0402468c9d9338c14fdb0fab4d33631527a92ec05937dcc78d31754",
+  "seed": null,
+  "started_at": "2026-12-25T18:14:42.370517Z",
+  "evidence_head": "d57e6ee3d5b3b7c53e38c26f4b337bf732f2161458cb9d9f3447478f223b639c"
+}
