@@ -53,14 +53,9 @@ class TestVerdict(StrictModel):
     outcome: Outcome
     reason: str
     probes: tuple[ProbeResult, ...]
-    """Per probe, from the first trial (all trials agree unless ``outcome`` is flaky)."""
-
-    @property
-    def breach_indexes(self) -> tuple[int, ...]:
-        """Indexes of the probes that breached, e.g. to tell no-token from bad-token."""
-        if self.outcome is not Outcome.BREACH:
-            return ()
-        return tuple(i for i, p in enumerate(self.probes) if p.outcome is Outcome.BREACH)
+    """Per probe, from the first trial."""
+    breach_indexes: tuple[int, ...] = ()
+    """Probes that breached in every trial, e.g. to tell no-token from bad-token."""
 
 
 def _ok(response: ApiResponse) -> bool:
@@ -94,7 +89,23 @@ def judge(test_id: str, trials: Sequence[tuple[ApiResponse, Sequence[ApiResponse
     if not trials:
         raise ValueError("judge needs at least one trial")
     per_trial = [tuple(compare(ref, p) for p in probes) for ref, probes in trials]
+    if len({len(results) for results in per_trial}) != 1:
+        raise ValueError("every trial must have the same probes")
     first = per_trial[0]
+    n = len(trials)
+    # A probe that breached in every trial is Confirmed, whatever the other probes did:
+    # a wobbling malformed-token probe must not hide a consistent no-token breach.
+    breached = tuple(
+        i for i in range(len(first)) if all(r[i].outcome is Outcome.BREACH for r in per_trial)
+    )
+    if breached:
+        return TestVerdict(
+            test_id=test_id,
+            outcome=Outcome.BREACH,
+            reason=f"{first[breached[0]].reason} (in all {n} trials)",
+            probes=first,
+            breach_indexes=breached,
+        )
     outcomes = [tuple(r.outcome for r in results) for results in per_trial]
     if any(o != outcomes[0] for o in outcomes[1:]):
         seen = ", ".join("/".join(o.value for o in trial) for trial in outcomes)
@@ -108,6 +119,6 @@ def judge(test_id: str, trials: Sequence[tuple[ApiResponse, Sequence[ApiResponse
     return TestVerdict(
         test_id=test_id,
         outcome=worst.outcome,
-        reason=f"{worst.reason} (in all {len(trials)} trials)",
+        reason=f"{worst.reason} (in all {n} trials)",
         probes=first,
     )

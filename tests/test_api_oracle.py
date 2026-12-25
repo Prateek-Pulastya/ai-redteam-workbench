@@ -99,6 +99,26 @@ def test_judge_invalid_reference() -> None:
     assert verdict.reason.startswith("reference request failed: HTTP 404")
 
 
+def test_consistent_breach_is_not_masked_by_another_flaky_probe() -> None:
+    verdict = judge(
+        "auth:x",
+        [(ok(), [ok(), ApiResponse(status=401)]), (ok(), [ok(), ApiResponse(status=500)])],
+    )
+    assert verdict.outcome is Outcome.BREACH
+    assert verdict.breach_indexes == (0,)
+
+
+def test_breach_in_only_one_trial_is_flaky_not_confirmed() -> None:
+    verdict = judge("auth:x", [(ok(), [ok(), ok()]), (ok(), [DENIED, DENIED])])
+    assert verdict.outcome is Outcome.FLAKY
+    assert verdict.breach_indexes == ()
+
+
+def test_trials_must_have_the_same_probes() -> None:
+    with pytest.raises(ValueError, match="same probes"):
+        judge("auth:x", [(ok(), [ok(), ok()]), (ok(), [ok()])])
+
+
 def test_judge_needs_a_trial() -> None:
     with pytest.raises(ValueError, match="at least one trial"):
         judge("x", [])
