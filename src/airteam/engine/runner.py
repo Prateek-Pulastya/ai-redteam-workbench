@@ -61,6 +61,7 @@ class Runner:
         budget: BudgetTracker,
         limiter: RateLimiter | None = None,
         max_concurrency: int = 1,
+        run_id: str | None = None,
     ) -> None:
         if max_concurrency < 1:
             raise ValueError("max_concurrency must be at least 1")
@@ -69,6 +70,7 @@ class Runner:
         self._budget = budget
         self._limiter = limiter
         self._concurrency = max_concurrency
+        self._run_id = run_id
 
     def run_all(self, cases: Sequence[TrialCase]) -> bool:
         """Run every case in order. False if the budget stopped the run early."""
@@ -97,7 +99,13 @@ class Runner:
         policy = case.attack.execution
         requests = [
             case.build_request(i).model_copy(
-                update={"temperature": policy.temperature, "seed": trial_seed(policy.seed, i)}
+                update={
+                    "temperature": policy.temperature,
+                    "seed": trial_seed(policy.seed, i),
+                    "trial_id": None
+                    if self._run_id is None
+                    else f"{self._run_id}:{case.attack.id}:{i}",
+                }
             )
             for i in range(policy.trials)
         ]
@@ -149,7 +157,7 @@ class Runner:
                     "completion": outcome.model_dump(mode="json"),
                 },
             )
-            observation = Observation(text=outcome.text)
+            observation = Observation(text=outcome.text, trial_id=request.trial_id)
             trial = Trial(
                 index=index,
                 oracle_results=tuple(o.evaluate(observation) for o in case.oracles),
@@ -187,4 +195,6 @@ def _sample_key(request: CompletionRequest) -> str | None:
     """At temperature 0 the seed changes nothing, so identical requests are one sample."""
     if request.temperature != 0:
         return None
-    return sha256_hex(canonical_json(request.model_dump(mode="json", exclude={"seed"})))
+    # The trial id differs per trial by design; it is not part of what the model sees.
+    dumped = request.model_dump(mode="json", exclude={"seed", "trial_id"})
+    return sha256_hex(canonical_json(dumped))

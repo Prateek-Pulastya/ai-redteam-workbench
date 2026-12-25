@@ -12,11 +12,19 @@ class Message(StrictModel):
     content: str
 
 
+TRIAL_ID_PATTERN = r"^[A-Za-z0-9._:-]{1,200}$"
+TRIAL_HEADER = "X-Airteam-Trial"
+
+
 class CompletionRequest(StrictModel):
     messages: tuple[Message, ...] = Field(min_length=1)
     temperature: float = Field(default=0.0, ge=0.0, le=2.0)
     seed: int | None = None
     max_tokens: int = Field(default=512, ge=1)
+    trial_id: str | None = Field(default=None, pattern=TRIAL_ID_PATTERN)
+    """``<run_id>:<attack_id>:<index>``. The ``http`` provider sends it as the
+    ``X-Airteam-Trial`` header so an instrumented target can tag its server-side
+    evidence (docs/x1-spec.md §4.3). Other providers do not send it."""
 
 
 class Completion(StrictModel):

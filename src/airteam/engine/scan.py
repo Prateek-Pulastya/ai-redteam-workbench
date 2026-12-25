@@ -199,7 +199,14 @@ def run_scan(
         if cfg.ai is None or cfg.ai.provider == "mock"
         else RateLimiter(cfg.scan.rate_limit_per_second)
     )
-    runner = Runner(provider, chain, BudgetTracker(cfg.scan), limiter, cfg.scan.max_concurrency)
+    runner = Runner(
+        provider,
+        chain,
+        BudgetTracker(cfg.scan),
+        limiter,
+        cfg.scan.max_concurrency,
+        run_id=meta.run_id,
+    )
     complete = runner.run_all([c.trial_case for c in cases])
 
     recorded = _trials_with_seq(chain.records)
