@@ -1,0 +1,13 @@
+{
+  "run_id": "run-20261225T181343Z-3a8ff5",
+  "scanner_version": "0.1.0a1",
+  "git_commit": "6953e4ad43c9cf4411ec3716c82d0d3a46f989e2",
+  "config_hash": "0f8350fdb406f47f5c229820a238335efd90d83fe6a66ff1904f7a2b210e8043",
+  "target": "vampi",
+  "variant": "fixed",
+  "model_ids": [],
+  "dataset_version": "openapi-sha256:835fcfc6f0402468c9d9338c14fdb0fab4d33631527a92ec05937dcc78d31754",
+  "seed": null,
+  "started_at": "2026-12-25T18:13:43.090749Z",
+  "evidence_head": "ab5a35fa3b17c64c88ec6cca6334c20f95bea9a6444c80d9c51f36f4ccfc7df6"
+}

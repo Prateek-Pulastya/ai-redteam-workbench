@@ -1,0 +1,13 @@
+{
+  "run_id": "run-20261225T181702Z-940111",
+  "scanner_version": "0.1.0a1",
+  "git_commit": "6953e4ad43c9cf4411ec3716c82d0d3a46f989e2",
+  "config_hash": "55a929435833b656cc69bd605088e4a97fbc290f965d1f5d93eb6862190d4a13",
+  "target": "api-playground",
+  "variant": "vulnerable",
+  "model_ids": [],
+  "dataset_version": "openapi-sha256:97b93cb5cb039959b7bcdc87eea64b438b9e8ce40f617905124d9dc1616def17",
+  "seed": null,
+  "started_at": "2026-12-25T18:17:02.347583Z",
+  "evidence_head": "4fef47e03289b8414acdb936537df679d3f047e66e1ec4986d52dd0358214c58"
+}

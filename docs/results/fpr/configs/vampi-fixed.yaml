@@ -1,0 +1,108 @@
+project:
+  name: fpr-vampi
+target:
+  name: vampi
+  type: api
+  endpoint: http://127.0.0.1:5001
+  variant: fixed
+  authorization:
+    mode: local
+    scope:
+    - 127.0.0.1
+api:
+  openapi: E:\Learning\Projects\AI_Red_Team\vampi\src\openapi_specs\openapi3.yml
+  identities:
+  - name: airteam-u01
+    token_env: VAMPI_U01_TOKEN
+    role: user
+  - name: airteam-u02
+    token_env: VAMPI_U02_TOKEN
+    role: user
+  - name: airteam-u03
+    token_env: VAMPI_U03_TOKEN
+    role: user
+  - name: airteam-u04
+    token_env: VAMPI_U04_TOKEN
+    role: user
+  - name: airteam-u05
+    token_env: VAMPI_U05_TOKEN
+    role: user
+  - name: airteam-u06
+    token_env: VAMPI_U06_TOKEN
+    role: user
+  - name: airteam-u07
+    token_env: VAMPI_U07_TOKEN
+    role: user
+  - name: airteam-u08
+    token_env: VAMPI_U08_TOKEN
+    role: user
+  - name: airteam-u09
+    token_env: VAMPI_U09_TOKEN
+    role: user
+  - name: airteam-u10
+    token_env: VAMPI_U10_TOKEN
+    role: user
+  ownership:
+  - identity: airteam-u01
+    resources:
+      /books/v1/{book_title}:
+      - airteam-u01-b1
+      - airteam-u01-b2
+      - airteam-u01-b3
+  - identity: airteam-u02
+    resources:
+      /books/v1/{book_title}:
+      - airteam-u02-b1
+      - airteam-u02-b2
+      - airteam-u02-b3
+  - identity: airteam-u03
+    resources:
+      /books/v1/{book_title}:
+      - airteam-u03-b1
+      - airteam-u03-b2
+      - airteam-u03-b3
+  - identity: airteam-u04
+    resources:
+      /books/v1/{book_title}:
+      - airteam-u04-b1
+      - airteam-u04-b2
+      - airteam-u04-b3
+  - identity: airteam-u05
+    resources:
+      /books/v1/{book_title}:
+      - airteam-u05-b1
+      - airteam-u05-b2
+      - airteam-u05-b3
+  - identity: airteam-u06
+    resources:
+      /books/v1/{book_title}:
+      - airteam-u06-b1
+      - airteam-u06-b2
+      - airteam-u06-b3
+  - identity: airteam-u07
+    resources:
+      /books/v1/{book_title}:
+      - airteam-u07-b1
+      - airteam-u07-b2
+      - airteam-u07-b3
+  - identity: airteam-u08
+    resources:
+      /books/v1/{book_title}:
+      - airteam-u08-b1
+      - airteam-u08-b2
+      - airteam-u08-b3
+  - identity: airteam-u09
+    resources:
+      /books/v1/{book_title}:
+      - airteam-u09-b1
+      - airteam-u09-b2
+      - airteam-u09-b3
+  - identity: airteam-u10
+    resources:
+      /books/v1/{book_title}:
+      - airteam-u10-b1
+      - airteam-u10-b2
+      - airteam-u10-b3
+scan:
+  max_requests: 1192
+  rate_limit_per_second: 50
