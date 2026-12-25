@@ -187,3 +187,42 @@ def test_cli_exit_codes(tmp_path: Path, vulnerable: str, fixed: str) -> None:
         assert "Stored" in result.output
     missing = runner.invoke(cli, ["api", "scan", "--config", str(tmp_path / "nope.yaml")])
     assert missing.exit_code == ExitCode.ERROR
+
+
+def test_breach_survives_a_failed_sibling_probe() -> None:
+    from airteam.api.executor import ApiResponse
+    from airteam.api.oracle import judge
+    from airteam.api.plan import PlannedRequest, PlannedTest
+    from airteam.api.scan import _finding, _record_trials
+    from airteam.core.evidence import EvidenceChain
+
+    def req(credential: str, identity: str | None = None) -> PlannedRequest:
+        return PlannedRequest.model_validate(
+            {
+                "method": "GET",
+                "template": "/reports/{id}",
+                "path": "/reports/501",
+                "credential": credential,
+                "identity": identity,
+            }
+        )
+
+    test = PlannedTest(
+        id="auth:GET /reports/501",
+        kind=TestClass.AUTH,
+        reference=req("identity", "user_a"),
+        probes=(req("none"), req("malformed")),
+    )
+    body = b'{"id": 501, "owner": "user_a"}'
+    owner = ApiResponse(status=200, body=body)
+    timeout = ApiResponse(status=None, error="request timed out")
+    results = [(owner, [owner, timeout]), (owner, [owner, timeout])]
+    verdict = judge(test.id, results)
+    assert verdict.breach_indexes == (0,)
+    recorded = _record_trials(EvidenceChain(), test, verdict, results)
+    assert all(t.valid and t.breached for _, t in recorded)
+    cfg = AirteamConfig.model_validate(config("http://127.0.0.1:1", "vulnerable"))
+    finding = _finding(cfg, test, verdict, recorded, 1)
+    assert finding is not None
+    assert finding.confidence is Confidence.CONFIRMED
+    assert finding.severity is Severity.CRITICAL

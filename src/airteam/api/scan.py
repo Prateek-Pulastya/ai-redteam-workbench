@@ -173,7 +173,11 @@ def run_api_scan(
     path = store.save(meta, chain, findings)
     if any(f.severity in cfg.policy.fail_on for f in findings):
         code = ExitCode.POLICY_VIOLATION
-    elif not complete or any(o.verdict.outcome in _INCONCLUSIVE for o in outcomes):
+    elif not complete or any(
+        o.verdict.outcome in _INCONCLUSIVE
+        or (o.verdict.outcome is Outcome.BREACH and o.finding is None)  # fail closed
+        for o in outcomes
+    ):
         code = ExitCode.INCONCLUSIVE
     else:
         code = ExitCode.OK
@@ -218,7 +222,8 @@ def _record_trials(
             oracle_results=(
                 OracleResult(oracle=OracleKind.RESPONSE_DIFF, positive=positive, reason=reason),
             ),
-            error=unusable[0] if unusable else None,
+            # A breach seen in this trial stands even if a sibling probe failed.
+            error=unusable[0] if unusable and not positive else None,
         )
         record = record_trial(chain, _attack_id(test), trial)
         recorded.append((record.seq, trial))
