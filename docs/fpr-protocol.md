@@ -1,6 +1,6 @@
 # Experiment protocol: API scanner false-positive rate on fixed variants
 
-> **DRAFT, not frozen.** It is frozen by the commit that replaces this line with the freeze date, after the setup checks in §4 pass and before any scan in §5. That commit is the protocol commit every result cites. After freezing, do not edit this text: record any change under "Amendments", with its date and reason.
+> **Frozen on 2026-12-25, after the setup checks in §4 and before any scan in §5.** The commit that makes this change is the protocol commit every result cites. Do not edit this text after the runs: record any change under "Amendments", with its date and reason.
 
 ## 1. Purpose
 
