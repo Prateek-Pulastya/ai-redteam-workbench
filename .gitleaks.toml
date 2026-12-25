@@ -4,7 +4,7 @@ title = "airteam gitleaks config"
 [extend]
 useDefault = true
 
-[[allowlists]]
+[allowlist]
 description = "API run manifests record dataset_version as openapi-sha256:<SHA-256 of the public OpenAPI file>: a file hash, not a secret."
 regexTarget = "match"
 regexes = ['''openapi-sha256:[0-9a-f]{64}''']
