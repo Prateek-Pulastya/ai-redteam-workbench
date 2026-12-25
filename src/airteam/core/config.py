@@ -5,6 +5,7 @@ contact must be covered by ``target.authorization.scope``, and ``local`` mode on
 permits loopback hosts.
 """
 
+import re
 from enum import StrEnum
 from pathlib import Path
 from typing import Any, Literal, Self
@@ -17,6 +18,7 @@ from airteam.core.findings import Severity
 from airteam.core.hashing import canonical_json, sha256_hex
 
 _LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1", "[::1]"}
+_FUNCTION_KEY = re.compile(r"(GET|PUT|POST|DELETE|OPTIONS|HEAD|PATCH|TRACE) /\S*")
 
 
 class ConfigError(Exception):
@@ -104,6 +106,9 @@ class ApiConfig(StrictModel):
     identities: tuple[Identity, ...] = ()
     ownership: tuple[OwnershipEntry, ...] = ()
     seed_hook: Path | None = None
+    functions: dict[str, tuple[str, ...]] = Field(default_factory=dict)
+    """``"METHOD /path/template"`` -> roles allowed to call it; every other identity
+    must be denied (BFLA). Checked against the OpenAPI file when the scan loads it."""
 
     @model_validator(mode="after")
     def _identities_consistent(self) -> Self:
@@ -113,6 +118,16 @@ class ApiConfig(StrictModel):
         unknown = {o.identity for o in self.ownership} - set(names)
         if unknown:
             raise ValueError(f"ownership refers to undeclared identities: {sorted(unknown)}")
+        bad_keys = [k for k in self.functions if not _FUNCTION_KEY.fullmatch(k)]
+        if bad_keys:
+            raise ValueError(
+                f"functions keys must look like 'GET /path/{{param}}' (upper-case method): "
+                f"{bad_keys}"
+            )
+        roles = {i.role for i in self.identities if i.role is not None}
+        unknown_roles = {r for allowed in self.functions.values() for r in allowed} - roles
+        if unknown_roles:
+            raise ValueError(f"functions refer to roles no identity has: {sorted(unknown_roles)}")
         return self
 
 

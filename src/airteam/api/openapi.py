@@ -6,6 +6,7 @@ only inside the same file (``#/...``); anything else is a config error.
 """
 
 import re
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -83,6 +84,13 @@ def load_operations(path: Path) -> tuple[Operation, ...]:
                 )
             )
     return tuple(sorted(operations, key=lambda o: (o.template, o.method)))
+
+
+def check_functions(functions: Mapping[str, object], operations: tuple[Operation, ...]) -> None:
+    """Every ``api.functions`` key must name an operation in the OpenAPI file."""
+    missing = sorted(set(functions) - {op.key for op in operations})
+    if missing:
+        raise ConfigError(f"api.functions names operations not in the OpenAPI file: {missing}")
 
 
 def _is_protected(security: Any, where: str) -> bool:
