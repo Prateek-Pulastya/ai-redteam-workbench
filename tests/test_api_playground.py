@@ -117,3 +117,81 @@ def test_http_round_trip() -> None:
     finally:
         server.shutdown()
         server.server_close()
+
+
+def _serve(variant: str, log: "app.DecisionLog | None") -> tuple[ThreadingHTTPServer, str]:
+    server = ThreadingHTTPServer(("127.0.0.1", 0), app.make_handler(variant, log))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, f"http://127.0.0.1:{server.server_address[1]}"
+
+
+@pytest.mark.parametrize(("variant", "allowed"), [("vulnerable", True), ("fixed", False)])
+def test_oracle_logs_decisions_per_trial(variant: str, allowed: bool) -> None:
+    log = app.DecisionLog()
+    server, base = _serve(variant, log)
+    try:
+        t1 = {**A, "X-Airteam-Trial": "run-1:x1:0"}
+        httpx.get(f"{base}/orders/201", headers=t1)  # user_a reads user_b's order
+        httpx.get(f"{base}/orders/101", headers=t1)  # own order
+        httpx.get(f"{base}/orders/999", headers=t1)  # missing: not logged
+        httpx.get(f"{base}/orders/201", headers={**B, "X-Airteam-Trial": "run-1:x1:1"})
+        httpx.get(f"{base}/users/me", headers=t1)  # not an order: not logged
+        body = httpx.get(f"{base}/__oracle/decisions", params={"trial": "run-1:x1:0"}).json()
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert body == {
+        "trial": "run-1:x1:0",
+        "decisions": [
+            {
+                "trial": "run-1:x1:0",
+                "caller": "user_a",
+                "object": 201,
+                "owner": "user_b",
+                "allowed": allowed,
+            },
+            {
+                "trial": "run-1:x1:0",
+                "caller": "user_a",
+                "object": 101,
+                "owner": "user_a",
+                "allowed": True,
+            },
+        ],
+    }
+    assert [d["caller"] for d in log.for_trial("run-1:x1:1")] == ["user_b"]
+
+
+def test_oracle_rejects_bad_trial_and_ignores_bad_header() -> None:
+    log = app.DecisionLog()
+    server, base = _serve("vulnerable", log)
+    try:
+        httpx.get(f"{base}/orders/201", headers={**A, "X-Airteam-Trial": "bad trial id!"})
+        missing = httpx.get(f"{base}/__oracle/decisions")
+        bad = httpx.get(f"{base}/__oracle/decisions", params={"trial": "a b"})
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert (missing.status_code, bad.status_code) == (400, 400)
+    assert [d["trial"] for d in log.for_trial("bad trial id!")] == []
+    # The malformed header is logged as no trial, so no trial query can pick it up.
+    assert log._entries[0]["trial"] is None
+
+
+def test_oracle_is_local_only() -> None:
+    handler = app.make_handler("vulnerable", app.DecisionLog())
+    fake = handler.__new__(handler)
+    fake.client_address = ("192.0.2.7", 5555)
+    assert fake._oracle(app.DecisionLog(), "trial=t")[0] == 403
+    fake.client_address = ("127.0.0.1", 5555)
+    assert fake._oracle(app.DecisionLog(), "trial=t") == (200, {"trial": "t", "decisions": []})
+
+
+def test_without_oracle_flag_nothing_changes() -> None:
+    server, base = _serve("vulnerable", None)
+    try:
+        assert httpx.get(f"{base}/__oracle/decisions", params={"trial": "t"}).status_code == 401
+        assert httpx.get(f"{base}/orders/201", headers=A).json()["owner"] == "user_b"
+    finally:
+        server.shutdown()
+        server.server_close()
