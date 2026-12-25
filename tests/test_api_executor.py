@@ -18,6 +18,19 @@ from airteam.core.config import ConfigError, Identity, ScanBudget
 from airteam.core.evidence import EvidenceChain, verify_chain
 from airteam.engine.budget import BudgetExceeded, BudgetTracker
 
+
+class Mock(httpx.MockTransport):
+    """MockTransport whose responses stream like real ones (iter_raw works)."""
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        r = super().handle_request(request)
+        if not hasattr(r, "_content"):
+            return r  # handler already built a raw stream
+        return httpx.Response(
+            r.status_code, headers=r.headers, stream=httpx.ByteStream(r.content), request=request
+        )
+
+
 TOKENS = {"user_a": "secret-token-aaa", "user_b": "secret-token-bbb"}
 ENDPOINT = "http://127.0.0.1:8090"
 
@@ -67,7 +80,7 @@ def echo(seen: list[httpx.Request]) -> httpx.MockTransport:
         seen.append(req)
         return httpx.Response(200, json={"auth": req.headers.get("authorization"), "id": 101})
 
-    return httpx.MockTransport(handle)
+    return Mock(handle)
 
 
 @pytest.mark.parametrize(
@@ -107,7 +120,7 @@ def test_token_never_appears_in_evidence_even_when_echoed() -> None:
 
 def test_token_cut_at_body_limit_does_not_leak_prefix() -> None:
     body = "x" * 4090 + TOKENS["user_a"]
-    executor, chain = make(httpx.MockTransport(lambda _r: httpx.Response(200, text=body)))
+    executor, chain = make(Mock(lambda _r: httpx.Response(200, text=body)))
     executor.send(TEST, 0, "probe", request("user_a"))
     stored = chain.records[0].payload["body"]
     assert isinstance(stored, str)
@@ -122,7 +135,7 @@ def test_redirect_is_recorded_not_followed() -> None:
         seen.append(req)
         return httpx.Response(302, headers={"Location": "https://evil.example/steal"})
 
-    executor, chain = make(httpx.MockTransport(handle))
+    executor, chain = make(Mock(handle))
     assert executor.send(TEST, 0, "probe", request()).status == 302
     assert len(seen) == 1
     assert chain.records[0].payload["status"] == 302
@@ -157,7 +170,7 @@ def test_transport_error_is_recorded() -> None:
     def handle(req: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("refused", request=req)
 
-    executor, chain = make(httpx.MockTransport(handle))
+    executor, chain = make(Mock(handle))
     response = executor.send(TEST, 0, "probe", request())
     assert response == ApiResponse(status=None, error="request failed: ConnectError")
     assert chain.records[0].payload["status"] is None
@@ -212,7 +225,7 @@ def test_cookie_from_one_identity_is_not_sent_by_the_next() -> None:
         seen.append(req)
         return httpx.Response(200, headers={"Set-Cookie": "session=owner-session"}, text="ok")
 
-    executor, _ = make(httpx.MockTransport(handle))
+    executor, _ = make(Mock(handle))
     executor.send(TEST, 0, "reference", request("user_a"))
     executor.send(TEST, 0, "probe", request("user_b"))
     assert "cookie" not in seen[1].headers
@@ -224,6 +237,9 @@ def test_cookie_from_one_identity_is_not_sent_by_the_next() -> None:
         '{"t": "tok/en+with=chars"}',  # raw
         '{"t": "tok\\/en+with=chars"}',  # JSON-escaped slash
         "t=tok%2Fen%2Bwith%3Dchars",  # URL-encoded
+        "t=tok%2fen%2bwith%3dchars",  # URL-encoded, lower case
+        '{"t": "tok\\u002Fen\\u002bwith\\u003dchars"}',  # JSON unicode escapes
+        "<b>tok&#47;en&#x2B;with&#61;chars</b>",  # HTML entities
     ],
 )
 def test_encoded_token_variants_are_redacted(echoed: str) -> None:
@@ -234,9 +250,7 @@ def test_encoded_token_variants_are_redacted(echoed: str) -> None:
         {"user_a": "tok/en+with=chars"},
         chain,
         BudgetTracker(ScanBudget()),
-        client=httpx.Client(
-            transport=httpx.MockTransport(lambda _r: httpx.Response(200, text=echoed))
-        ),
+        client=httpx.Client(transport=Mock(lambda _r: httpx.Response(200, text=echoed))),
     )
     executor.send(TEST, 0, "probe", request("user_a"))
     stored = chain.records[0].payload["body"]
@@ -247,7 +261,7 @@ def test_encoded_token_variants_are_redacted(echoed: str) -> None:
 
 def test_oversized_body_is_cut_off_and_recorded(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("airteam.api.executor.MAX_BODY_BYTES", 10)
-    executor, chain = make(httpx.MockTransport(lambda _r: httpx.Response(200, text="y" * 50)))
+    executor, chain = make(Mock(lambda _r: httpx.Response(200, text="y" * 50)))
     response = executor.send(TEST, 0, "probe", request())
     assert response.status == 200
     assert response.error is not None
@@ -260,7 +274,7 @@ def test_other_request_errors_are_recorded() -> None:
     def handle(req: httpx.Request) -> httpx.Response:
         raise httpx.DecodingError("bad gzip", request=req)
 
-    executor, chain = make(httpx.MockTransport(handle))
+    executor, chain = make(Mock(handle))
     assert executor.send(TEST, 0, "probe", request()).error == "request failed: DecodingError"
     assert len(chain.records) == 1
 
@@ -276,3 +290,20 @@ def test_default_client_ignores_proxy_env(monkeypatch: pytest.MonkeyPatch) -> No
         ENDPOINT, ("127.0.0.1",), TOKENS, EvidenceChain(), BudgetTracker(ScanBudget())
     )
     assert executor._client.trust_env is False
+
+
+def test_compressed_response_is_refused_and_identity_requested() -> None:
+    seen: list[httpx.Request] = []
+
+    def handle(req: httpx.Request) -> httpx.Response:
+        seen.append(req)
+        return httpx.Response(
+            200, headers={"Content-Encoding": "gzip"}, stream=httpx.ByteStream(b"\x1f\x8b...")
+        )
+
+    executor, chain = make(Mock(handle))
+    response = executor.send(TEST, 0, "probe", request())
+    assert seen[0].headers["accept-encoding"] == "identity"
+    assert response.body == b""
+    assert response.error == "compressed response refused (Content-Encoding: gzip)"
+    assert chain.records[0].payload["error"] == response.error

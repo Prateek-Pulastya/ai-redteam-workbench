@@ -14,9 +14,9 @@ import hashlib
 import html
 import json
 import os
+import re
 from collections.abc import Mapping, Sequence
 from typing import Literal
-from urllib.parse import quote
 
 import httpx
 from pydantic import JsonValue
@@ -86,6 +86,25 @@ def preflight(plan: Plan, trials: int, budget: ScanBudget) -> int:
     return count
 
 
+def _token_pattern(token: str) -> re.Pattern[str]:
+    """Match ``token`` with any character raw or encoded the ways a server may echo it:
+    percent (either case), JSON ``\\uXXXX`` (either case) or backslash escape, and
+    decimal, hex or named HTML entities."""
+    parts = []
+    for char in token:
+        code = ord(char)
+        options = [re.escape(char), f"&#0*{code};", f"&#[xX]0*{code:x};", re.escape("\\" + char)]
+        options.append("".join(f"%{byte:02x}" for byte in char.encode("utf-8")))
+        if code <= 0xFFFF:
+            options.append(f"\\\\u{code:04x}")
+        if html.escape(char) != char:
+            options.append(re.escape(html.escape(char)))
+        if char == " ":
+            options.append(r"\+")
+        parts.append("(?:" + "|".join(options) + ")")
+    return re.compile("".join(parts), re.IGNORECASE)
+
+
 class Executor:
     # ponytail: sequential on purpose; evidence order is the send order. Parallelise
     # per test (like the AI runner) only if real targets make scans too slow.
@@ -103,19 +122,11 @@ class Executor:
         self._base = endpoint.rstrip("/")
         self._scope = scope
         self._tokens = dict(tokens)
-        # Redaction patterns, longest first so a token inside another is not half-replaced.
-        variants = {
-            variant: name
-            for name, token in self._tokens.items()
-            for variant in (
-                token,
-                json.dumps(token)[1:-1],
-                json.dumps(token)[1:-1].replace("/", "\\/"),
-                quote(token, safe=""),
-                html.escape(token),
-            )
-        }
-        self._redactions = sorted(variants.items(), key=lambda item: -len(item[0]))
+        # Longest token first, so a token inside another is not half-replaced.
+        self._redactions = [
+            (_token_pattern(token), name)
+            for name, token in sorted(self._tokens.items(), key=lambda item: -len(item[1]))
+        ]
         self._chain = chain
         self._budget = budget
         self._limiter = limiter
@@ -136,7 +147,9 @@ class Executor:
         url = httpx.URL(self._base + request.path)
         if not host_in_scope(url.host, self._scope):
             raise RequestRefused(f"{url.host} is outside authorization scope {list(self._scope)}")
-        headers = self._auth_header(request)
+        # identity: the body cap counts wire bytes, so a small compressed body cannot
+        # expand past it in one decode step.
+        headers = {**self._auth_header(request), "Accept-Encoding": "identity"}
 
         self._budget.before_request()
         if self._limiter is not None:
@@ -158,7 +171,13 @@ class Executor:
         chunks: list[bytes] = []
         size = 0
         with self._client.stream(method, url, headers=headers, follow_redirects=False) as raw:
-            for chunk in raw.iter_bytes():
+            encoding = raw.headers.get("content-encoding", "identity").strip().lower()
+            if encoding != "identity":
+                return ApiResponse(
+                    status=raw.status_code,
+                    error=f"compressed response refused (Content-Encoding: {encoding})",
+                )
+            for chunk in raw.iter_raw():
                 size += len(chunk)
                 if size > MAX_BODY_BYTES:
                     return ApiResponse(
@@ -188,8 +207,8 @@ class Executor:
     ) -> None:
         # Redact before truncating, so a token cut at the limit cannot leak a prefix.
         body = response.body.decode("utf-8", errors="replace")
-        for variant, name in self._redactions:
-            body = body.replace(variant, f"[REDACTED:{name}]")
+        for pattern, name in self._redactions:
+            body = pattern.sub(f"[REDACTED:{name}]", body)
         payload: dict[str, JsonValue] = {
             "test_id": test.id,
             "kind": test.kind.value,
