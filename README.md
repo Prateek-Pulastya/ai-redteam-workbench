@@ -2,11 +2,11 @@
 
 **Statistical regression testing for LLM application security, built for CI.** Run attack cases against your model or app many times, judge each trial with a deterministic oracle, and get PASS / FAIL / INCONCLUSIVE verdicts with confidence intervals and tamper-evident evidence.
 
-API authorization testing and server-side evidence are planned (M3), not built yet; see [Not yet](#not-yet).
+It also tests API authorization: given an OpenAPI file, test identities and who owns which objects, `airteam api scan` checks for broken object-level authorization (BOLA), broken authentication and broken function-level authorization (BFLA), judged by comparing responses, not by guessing.
 
 > The model will be fooled. The workbench measures whether your application contained it.
 
-**Status:** pre-alpha. The AI scan path works end to end. The API layer (M3) is not built yet.
+**Status:** pre-alpha. The AI scan path and the API authorization scanner (M3) work end to end.
 
 ## What exists today
 
@@ -15,6 +15,7 @@ API authorization testing and server-side evidence are planned (M3), not built y
 - Deterministic oracles (canary, schema), repeated trials with Wilson 95% intervals, and PASS / FAIL / INCONCLUSIVE regression verdicts (rule of three).
 - `airteam regression`, `airteam replay --evidence`, `airteam report` (JSON).
 - `airteam card --run <id> --model-digest <build> --protocol-commit <sha>`: writes the run's Measurement Card (spec §0A.6). What the run proves (trials, temperature, oracle, case-set hash, scanner commit) comes from its evidence; the exact model build and the pre-registered protocol commit you supply. Mixed or missing values are refused, not guessed.
+- `airteam api scan`: BOLA (OWASP API1), broken authentication (API2) and BFLA (API5) against your API, from an OpenAPI file, test identities and an ownership map ([spec](docs/api-scanner-spec.md)). Each test sends an authorized reference request and the probes; a probe that gets the reference's exact body is a breach, and only a breach in both trials is reported as Confirmed.
 - Concurrency, request/token/time budgets, and rate limiting.
 - An authorization scope enforced on every endpoint (loopback-only in `local` mode).
 - An AI attack pack in `attacks/ai/`, one case per OWASP LLM Top 10 (2025) category.
@@ -40,6 +41,25 @@ uv run airteam replay <run-id>             # recorded trials, offline
 
 To test a real model or your own app, set `ai.provider` to `openai_compatible` or `http`; the commented examples are in `airteam.yaml`. The CLI alone is on PyPI as a pre-release: `pip install --pre airteam`. The attack pack ships only in this repo.
 
+## API scan quick start (local, about a minute)
+
+Scans the bundled example API, which has a `vulnerable` and a `fixed` variant. Run the server in one terminal:
+
+```bash
+uv run python examples/api_playground.py --variant vulnerable   # http://127.0.0.1:8090
+```
+
+In a second terminal, load the three local test tokens and scan:
+
+```bash
+set -a; . examples/api_playground.env.example; set +a   # PowerShell: see the comment in that file
+uv run airteam api scan --config examples/api_playground.airteam.yaml
+```
+
+The vulnerable variant gives 9 Confirmed findings and exit code 1: 6 BOLA (any user reads any order), 1 critical broken-authentication finding (`/reports/{id}` answers a request with no token) and 2 BFLA (any user lists all users). Restart the server with `--variant fixed` (and set `variant: fixed` in the config, which is only a label) and scan again: 0 findings, every test denied, exit code 0.
+
+To scan your own API, copy that config and point `target.endpoint`, `api.openapi`, the identities and the ownership map at it. The scanner sends only `GET` requests, refuses hosts outside `authorization.scope`, never follows redirects, and never writes tokens to evidence.
+
 ## Results
 
 A [pre-registered](docs/benchmark-protocol.md) baseline against the bare `llama3.1:8b` model (Q4_K_M, no application layer, 30 trials per case, temperature 0.7) breached all 11 attack cases, with attack success rates from 6.7% (LLM10, 2/30) to 100% (LLM07, 30/30). The negative control stayed clean (0/30). Each oracle has its own Measurement Card, and the full run is in the repo and replays offline: [results and how to verify them](docs/results/llama31-8b-baseline.md).
@@ -50,8 +70,8 @@ A second [pre-registered](docs/guardrail-protocol.md) experiment put two guardra
 
 ## Not yet
 
-- **API authorization testing** (BOLA and other cross-owner reads against your API). The config already has identities and an ownership map, but no API scanner uses them yet (M3).
-- **Server-side evidence oracles** (`server_state`, `response_diff`). Today a breach is judged only from the model's output text, by the canary or schema oracle.
+- **API tests beyond BOLA, broken authentication and BFLA**: write methods (only `GET` is sent), property-level authorization (API3), resource consumption (API4) and misconfiguration (API8). A probe that leaks only part of the owner's object is not caught, because `response_diff` needs an exact body match.
+- **`server_state` oracle** and the cross-layer slice (an AI assistant leading to a BOLA). AI breaches are still judged from the model's output text, by the canary or schema oracle.
 - **`replay --live`**: re-run a stored run against the target and compare verdicts.
 - **Oracle-grade induction.** Containment = 1 − breach / induction, and induction comes from each case's `contains`/`regex` matchers. That is a heuristic, so read containment with that in mind.
 - **HTML reports, MCP targets, and MITRE ATLAS mapping.**
@@ -63,7 +83,7 @@ A second [pre-registered](docs/guardrail-protocol.md) experiment put two guardra
 | 0 | No policy-breaking findings |
 | 1 | Findings violate threshold / regression FAIL |
 | 2 | Scanner or configuration error |
-| 3 | Inconclusive: insufficient valid trials |
+| 3 | Inconclusive: insufficient valid trials; for `api scan`, a test that proved neither a breach nor a denial, or configured coverage that could not be tested |
 
 ## Control mapping
 
@@ -105,7 +125,7 @@ Schema-oracle cases (LLM05, LLM06, LLM09, LLM10) only produce evidence against a
 | Hash-chained evidence, verified on every load; `replay --evidence` | Results cannot be edited without detection and can be re-inspected offline | none (Art. 12 record-keeping covers the AI system's own logs, not test evidence) | MEASURE 2.1 (documentation) | A.6.2.3 documentation of design and development (test records) |
 | Authorization scope, loopback-only `local` mode, refused redirects, API keys only from env and only over https/loopback, budgets and rate limits | Keeps testing inside what you are authorized to touch | none: these protect the test itself, not the system under test | none claimed | none claimed |
 
-Gaps against these frameworks today: no API-layer authorization tests yet (M3), no MITRE ATLAS mapping, and no checks for training-time poisoning or model-weight provenance.
+API findings carry their OWASP API Security Top 10 (2023) identifier (API1, API2, API5) and are not mapped in the table above. Gaps against these frameworks today: no MITRE ATLAS mapping, and no checks for training-time poisoning or model-weight provenance.
 
 ## Roadmap
 
