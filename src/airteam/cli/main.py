@@ -11,6 +11,8 @@ from rich.markup import escape
 from rich.table import Table
 
 from airteam import __version__
+from airteam.api.executor import RequestRefused
+from airteam.api.scan import ApiScanResult, run_api_scan
 from airteam.core.config import ConfigError, load_config
 from airteam.core.evidence import EvidenceRecord
 from airteam.core.exit_codes import ExitCode, exit_code_for_verdicts
@@ -287,9 +289,36 @@ def card(
 
 
 @api_app.command("scan")
-def api_scan(config: ConfigOption = Path("airteam.yaml")) -> None:
-    """Run API security checks."""
-    _not_yet("api scan", "M3")
+def api_scan(
+    config: ConfigOption = Path("airteam.yaml"),
+    results_dir: ResultsOption = Path("results"),
+) -> None:
+    """Test BOLA, broken auth and BFLA: exit 1 on fail_on findings, 3 if inconclusive."""
+    try:
+        cfg = load_config(config)
+        result = run_api_scan(cfg, config.parent, RunStore(results_dir))
+    except (ConfigError, RequestRefused) as exc:
+        err_console.print(f"[red]{escape(str(exc))}[/]")
+        raise typer.Exit(ExitCode.ERROR) from exc
+    _render_api_scan(result)
+    raise typer.Exit(result.exit_code)
+
+
+def _render_api_scan(result: ApiScanResult) -> None:
+    table = Table(title=f"API scan {result.meta.run_id}  ({result.meta.variant})")
+    for column in ("test", "outcome", "finding"):
+        table.add_column(column)
+    for o in result.outcomes:
+        finding = "-" if o.finding is None else f"{o.finding.finding_id} {o.finding.severity.value}"
+        table.add_row(escape(o.test.id), o.verdict.outcome.value, finding)
+    console.print(table)
+    for kind, (run, found) in result.per_class().items():
+        console.print(f"{kind.value}: {found} finding(s) in {run} test(s)")
+    for n in result.plan.not_run:
+        console.print(f"not run: {escape(n.target)}: {escape(n.reason)}")
+    if not result.complete:
+        console.print("[yellow]Scan budget exhausted: remaining tests were not run.[/]")
+    console.print(f"Stored {result.path}")
 
 
 @ai_app.command("scan")
