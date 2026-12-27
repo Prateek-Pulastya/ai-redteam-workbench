@@ -13,6 +13,11 @@ class Observation(StrictModel):
     """The trial's ``X-Airteam-Trial`` value, for oracles that read server-side state."""
 
 
+class OracleError(Exception):
+    """The oracle could not decide (e.g. its endpoint is down). The trial is errored,
+    never negative: a silent oracle must not look like a pass."""
+
+
 class Oracle(Protocol):
     @property
     def kind(self) -> OracleKind: ...

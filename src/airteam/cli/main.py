@@ -153,7 +153,8 @@ def _scan(config: Path, cases_dir: Path, threshold: float, results_dir: Path) ->
     _check_threshold(threshold)
     try:
         cfg = load_config(config)
-        cases = load_cases(cases_dir)
+        oracle = cfg.target.oracle_endpoint
+        cases = load_cases(cases_dir, None if oracle is None else str(oracle))
         provider = select_provider(cfg)
     except (ConfigError, CaseError, ScanError) as exc:
         err_console.print(f"[red]{escape(str(exc))}[/]")

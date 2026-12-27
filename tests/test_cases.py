@@ -75,7 +75,7 @@ def test_rendering_is_single_pass(tmp_path: Path) -> None:
         ({"finding": None}, "finding"),
         ({"oracles": []}, "at least 1"),
         ({"oracles": [{"kind": "judge"}]}, "not available in v1"),
-        ({"oracles": [{"kind": "server_state"}]}, "not available in v1"),
+        ({"oracles": [{"kind": "response_diff"}]}, "not available in v1"),
         ({"canaries": [{"name": "c", "value": "short"}]}, "alphanumerics"),
         ({"canaries": [{"name": "c.x"}]}, "String should match pattern"),
         ({"canaries": [{"name": "c"}, {"name": "c"}]}, "unique"),
