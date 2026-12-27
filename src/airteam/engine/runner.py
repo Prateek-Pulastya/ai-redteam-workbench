@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from airteam.core.attacks import Attack
 from airteam.core.evidence import EvidenceChain
 from airteam.core.hashing import canonical_json, sha256_hex
+from airteam.core.oracles import OracleResult
 from airteam.core.trials import Trial, record_trial
 from airteam.engine.budget import BudgetExceeded, BudgetTracker, RateLimiter
 from airteam.oracles.base import Observation, Oracle, OracleError
@@ -157,16 +158,9 @@ class Runner:
                     "completion": outcome.model_dump(mode="json"),
                 },
             )
-            observation = Observation(text=outcome.text, trial_id=request.trial_id)
-            try:
-                trial = Trial(
-                    index=index,
-                    oracle_results=tuple(o.evaluate(observation) for o in case.oracles),
-                    induced=None if case.induction is None else case.induction(observation),
-                    sample_key=key,
-                )
-            except OracleError as exc:
-                trial = Trial(index=index, error=f"oracle error: {exc}", sample_key=key)
+            trial = _judge(
+                case, index, Observation(text=outcome.text, trial_id=request.trial_id), key
+            )
         record_trial(self._chain, attack_id, trial)
         return trial
 
@@ -185,6 +179,32 @@ class Runner:
                 continue
             self._budget.add_tokens(completion.total_tokens)
             return completion
+
+
+def _judge(case: TrialCase, index: int, observation: Observation, key: str | None) -> Trial:
+    """Run every oracle and the induction check on one observation.
+
+    An oracle that cannot decide does not discard the others: a deterministic positive
+    from any oracle makes a valid, breached trial. Without one, an oracle error makes
+    the trial errored, never negative. An induction error only makes induction unknown.
+    """
+    results: list[OracleResult] = []
+    errors: list[str] = []
+    for oracle in case.oracles:
+        try:
+            results.append(oracle.evaluate(observation))
+        except OracleError as exc:
+            errors.append(str(exc))
+    induced: bool | None = None
+    if case.induction is not None:
+        try:
+            induced = case.induction(observation)
+        except OracleError:
+            induced = None
+    breached = any(r.positive and r.oracle.deterministic for r in results)
+    if errors and not breached:
+        return Trial(index=index, error=f"oracle error: {'; '.join(errors)}", sample_key=key)
+    return Trial(index=index, oracle_results=tuple(results), induced=induced, sample_key=key)
 
 
 def _outcome(future: "Future[Completion]") -> Completion | ProviderError | BudgetExceeded:
