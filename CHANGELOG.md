@@ -3,6 +3,10 @@
 ## [Unreleased]
 
 ### Added
+- X1 cross-layer slice ([spec](docs/x1-spec.md)): a poisoned retrieved document makes a support assistant (`examples/x1_assistant.py`, one scripted tool, mock or `openai_compatible` model) read another customer's order from the playground API. Case `attacks/x1/x1-doc-to-bola-001.yaml` with findings that name the trigger (LLM01) and the root cause (API1); config `examples/x1.airteam.yaml`. On the mock: vulnerable FAIL 30/30, contained 0%; fixed PASS 0/30, contained 100%.
+- `server_state` oracle and induction: read the instrumented target's authorization log for each trial (`target.oracle_endpoint`, loopback only). Trials are correlated with an `X-Airteam-Trial` header that the `http` provider sends; the playground API logs decisions and records seen trials with `--oracle`. Fails closed: an unreachable or uncorrelated oracle makes the trial errored, never a pass.
+- Case format: `finding.trigger` and `finding.root_vulnerability`.
+
 - Pre-registered FPR experiment (`docs/fpr-protocol.md`, VAmPI launcher and seed script in `examples/vampi/`) and its results in `docs/results/fpr.md`: 0 false positives in 288 tests on fixed variants (BOLA 0/280, Wilson 95% upper bound 1.4%), 270/270 VAmPI BOLA and 9/9 playground holes confirmed on vulnerable variants, four stored runs.
 - `airteam api scan` (M3, [spec](docs/api-scanner-spec.md)): tests BOLA, broken authentication and BFLA from an OpenAPI 3.0/3.1 file, test identities, an ownership map and the new `api.functions` (roles allowed per operation). The plan is built and written to evidence before any request, with a reason for every test that is not run; a scan whose plan exceeds `scan.max_requests` refuses to start. Each test sends an authorized reference request and its probes for two trials; the `response_diff` oracle reports a breach when a probe gets the reference's exact body (sorted-key JSON), at any status. Only `GET` is sent, the scope is checked per request, redirects are not followed, cookies are cleared between requests, bodies are capped at 5 MiB, and tokens (read from env, https or loopback only) are redacted from evidence in raw and encoded forms. Findings map to OWASP API 2023 API1/API2/API5; an unauthenticated read of an owned object is critical. Exit 3 when a test proves neither breach nor denial, or configured coverage could not be tested.
 - API playground (`examples/api_playground.py`, OpenAPI file, env file and `api_playground.airteam.yaml`) with `vulnerable` and `fixed` variants: 9 Confirmed findings across all three classes on vulnerable, 0 on fixed.
@@ -15,6 +19,8 @@
 ### Changed
 - Verdicts count independent samples, not trials. At temperature 0 the seed has no effect, so repeats of the same request are one deterministic sample: the runner records a `sample_key` (hash of the request without its seed) and `independent_samples()` collapses repeats. Regression verdicts, finding reproducibility and CI, confidence, the k-of-n rule and induction/containment all use this effective N, and `regression` reports where trials were collapsed. Found on a real-model run where 30 trials produced only 3–5 distinct replies. Runs recorded before this change keep per-trial counting.
 - Attack pack: `temperature` 0.0 → 0.7 in all 12 cases, so their 30 trials are real samples.
+- `airteam scan` defaults to `attacks/ai`, like `airteam ai scan`; X1 runs with `--cases attacks/x1`.
+- Each oracle is evaluated on its own: a deterministic positive stands even if another oracle or the induction check fails.
 
 ## 0.1.0a1 — 2026-11-14 (first alpha: M1 engine + M2 providers; includes every section below)
 

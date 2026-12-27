@@ -67,7 +67,9 @@ class BarrierProvider:
     model_id = "barrier"
 
     def __init__(self, parties: int) -> None:
-        self.barrier = threading.Barrier(parties, timeout=5)
+        # Generous: on a busy machine thread start-up alone can take seconds. Serialised
+        # calls still fail, just later.
+        self.barrier = threading.Barrier(parties, timeout=30)
 
     def complete(self, request: CompletionRequest) -> Completion:
         self.barrier.wait()  # raises BrokenBarrierError if calls are serialised

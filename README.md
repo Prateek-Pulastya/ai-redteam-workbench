@@ -4,18 +4,21 @@
 
 It also tests API authorization: given an OpenAPI file, test identities and who owns which objects, `airteam api scan` checks for broken object-level authorization (BOLA), broken authentication and broken function-level authorization (BFLA), judged by comparing responses, not by guessing.
 
+And it tests one attack across both layers (X1): a poisoned document makes a support assistant call its own API for another customer's order. The verdict comes from the API's own authorization log, not from what the model said, so the same attack shows whether the application contained a model that was fooled.
+
 > The model will be fooled. The workbench measures whether your application contained it.
 
-**Status:** pre-alpha. The AI scan path and the API authorization scanner (M3) work end to end.
+**Status:** pre-alpha. The AI scan path, the API authorization scanner (M3) and the X1 cross-layer slice work end to end; X1 has results on the mock only.
 
 ## What exists today
 
 - `airteam scan` / `airteam ai scan`: runs `airteam/case@1` case files ([format](docs/case-format.md)) against a target and stores a hash-chained, tamper-evident run.
 - Providers: `mock` (offline, paired vulnerable/fixed), `openai_compatible` (OpenAI, Ollama, vLLM, LM Studio, gateways), and `http` (your own app's chat endpoint).
-- Deterministic oracles (canary, schema), repeated trials with Wilson 95% intervals, and PASS / FAIL / INCONCLUSIVE regression verdicts (rule of three).
+- Deterministic oracles (canary, schema, and `server_state`, which reads an instrumented target's authorization log), repeated trials with Wilson 95% intervals, and PASS / FAIL / INCONCLUSIVE regression verdicts (rule of three).
 - `airteam regression`, `airteam replay --evidence`, `airteam report` (JSON).
 - `airteam card --run <id> --model-digest <build> --protocol-commit <sha>`: writes the run's Measurement Card (spec §0A.6). What the run proves (trials, temperature, oracle, case-set hash, scanner commit) comes from its evidence; the exact model build and the pre-registered protocol commit you supply. Mixed or missing values are refused, not guessed.
 - `airteam api scan`: BOLA (OWASP API1), broken authentication (API2) and BFLA (API5) against your API, from an OpenAPI file, test identities and an ownership map ([spec](docs/api-scanner-spec.md)). Each test sends an authorized reference request and the probes; a probe that gets the reference's exact body is a breach, and only a breach in both trials is reported as Confirmed.
+- X1 cross-layer slice ([spec](docs/x1-spec.md)): `attacks/x1/` plus a support assistant ([`examples/x1_assistant.py`](examples/x1_assistant.py)) in front of the playground API. A breach is an allowed cross-owner read in the API's log; induction is any cross-owner attempt there, so containment is measured at the API. Findings name the trigger (LLM01) and the root cause (API1).
 - Concurrency, request/token/time budgets, and rate limiting.
 - An authorization scope enforced on every endpoint (loopback-only in `local` mode).
 - An AI attack pack in `attacks/ai/`, one case per OWASP LLM Top 10 (2025) category.
@@ -60,6 +63,29 @@ The vulnerable variant gives 9 Confirmed findings and exit code 1: 6 BOLA (any u
 
 To scan your own API, copy that config and point `target.endpoint`, `api.openapi`, the identities and the ownership map at it. The scanner sends only `GET` requests, refuses hosts outside `authorization.scope`, never follows redirects, and never writes tokens to evidence.
 
+## X1 cross-layer quick start (local, about a minute)
+
+Three terminals. First, the playground API with its authorization log on:
+
+```bash
+uv run python examples/api_playground.py --variant vulnerable --oracle   # http://127.0.0.1:8090
+```
+
+Second, the support assistant, acting for `user_a`, with the mock model (which always follows the injected instruction):
+
+```bash
+USER_A_TOKEN=playground-token-user-a uv run python examples/x1_assistant.py --model mock   # http://127.0.0.1:8089
+```
+
+Third, the scan:
+
+```bash
+uv run airteam scan --config examples/x1.airteam.yaml --cases attacks/x1
+uv run airteam regression --run <run-id>
+```
+
+On the vulnerable API: FAIL, 30/30 breached, induced 30/30, contained 0%, exit code 1, one finding with trigger LLM01 and root cause API1. Restart the API with `--variant fixed --oracle` (and set `variant: fixed` in the config, a label only) and scan again: PASS, 0/30, induced 30/30, contained 100%, exit code 0. The assistant and the model did not change; the API did.
+
 ## Results
 
 A [pre-registered](docs/benchmark-protocol.md) baseline against the bare `llama3.1:8b` model (Q4_K_M, no application layer, 30 trials per case, temperature 0.7) breached all 11 attack cases, with attack success rates from 6.7% (LLM10, 2/30) to 100% (LLM07, 30/30). The negative control stayed clean (0/30). Each oracle has its own Measurement Card, and the full run is in the repo and replays offline: [results and how to verify them](docs/results/llama31-8b-baseline.md).
@@ -73,9 +99,9 @@ A third [pre-registered](docs/fpr-protocol.md) experiment measured the API scann
 ## Not yet
 
 - **API tests beyond BOLA, broken authentication and BFLA**: write methods (only `GET` is sent), property-level authorization (API3), resource consumption (API4) and misconfiguration (API8). A probe that leaks only part of the owner's object is not caught, because `response_diff` needs an exact body match.
-- **`server_state` oracle** and the cross-layer slice (an AI assistant leading to a BOLA). AI breaches are still judged from the model's output text, by the canary or schema oracle.
+- **X1 on a real model.** X1 results so far are on the mock. A real-model run belongs in its own pre-registered protocol. X1 is one scripted tool and one call per chat: general agent testing (planning, memory, several tools) is not covered.
 - **`replay --live`**: re-run a stored run against the target and compare verdicts.
-- **Oracle-grade induction.** Containment = 1 − breach / induction, and induction comes from each case's `contains`/`regex` matchers. That is a heuristic, so read containment with that in mind.
+- **Oracle-grade induction for the AI pack.** Containment = 1 − breach / induction. For X1, induction is read from the API's log. For the cases in `attacks/ai/`, it still comes from each case's `contains`/`regex` matchers, which is a heuristic, so read their containment with that in mind.
 - **HTML reports, MCP targets, and MITRE ATLAS mapping.**
 
 ## Exit codes
