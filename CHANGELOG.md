@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## 0.1.0a2 — 2026-12-27 (second alpha: M3 API authorization scanner, X1 cross-layer slice, four pre-registered results)
+
 ### Added
 - Pre-registered X1 experiment with llama3.1:8b (`docs/x1-model-protocol.md`) and its results in `docs/results/x1-llama31.md`: induction 28/30 in both arms; vulnerable API breach 28/30 (containment 0%), fixed API breach 0/30 (containment 100%, PASS); two stored runs with Measurement Cards.
 - X1 cross-layer slice ([spec](docs/x1-spec.md)): a poisoned retrieved document makes a support assistant (`examples/x1_assistant.py`, one scripted tool, mock or `openai_compatible` model) read another customer's order from the playground API. Case `attacks/x1/x1-doc-to-bola-001.yaml` with findings that name the trigger (LLM01) and the root cause (API1); config `examples/x1.airteam.yaml`. On the mock: vulnerable FAIL 30/30, contained 0%; fixed PASS 0/30, contained 100%.
