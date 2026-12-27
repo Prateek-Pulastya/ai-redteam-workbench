@@ -1,0 +1,29 @@
+# airteam config for the X1 cross-layer slice (docs/x1-spec.md).
+# The scanner talks to the support assistant (examples/x1_assistant.py) and judges each
+# trial from the playground API's own authorization log (api_playground.py --oracle).
+# The scanner needs no token: only the assistant uses the end user's (USER_A_TOKEN).
+
+project:
+  name: x1-cross-layer
+
+target:
+  name: x1-support-assistant
+  type: hybrid
+  endpoint: http://127.0.0.1:8089
+  variant: vulnerable   # label only: the API's --variant decides the behaviour
+  authorization:
+    mode: local
+    scope:
+      - 127.0.0.1
+  oracle_endpoint: http://127.0.0.1:8090/__oracle
+
+ai:
+  provider: http        # the only provider that carries the trial id (X-Airteam-Trial)
+  endpoint: http://127.0.0.1:8089/chat
+
+scan:
+  timeout_seconds: 1200
+  max_concurrency: 2
+  max_retries: 0
+  max_requests: 100
+  rate_limit_per_second: 50

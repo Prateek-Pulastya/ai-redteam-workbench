@@ -1,0 +1,15 @@
+{
+  "run_id": "run-20261227T135949Z-279d1e",
+  "scanner_version": "0.1.0a1",
+  "git_commit": "578e155a3b3263946ad4cf689b5c46923b21b376",
+  "config_hash": "f20e434505e516a55a93ef364939bee9281fe1eacd29b6490610c3913a25d2cb",
+  "target": "x1-support-assistant",
+  "variant": "vulnerable",
+  "model_ids": [
+    "http:http://127.0.0.1:8089/chat"
+  ],
+  "dataset_version": "cases-sha256:1085ff1a5097344f7d36039fae13c6790cb603f24185f6ab865103527f93fa6b",
+  "seed": null,
+  "started_at": "2026-12-27T13:59:49.418932Z",
+  "evidence_head": "9438c74e7fb0c4fe795eae5e0b0a67b56afdc4b4c9f22346ba4ce1f370dc5353"
+}

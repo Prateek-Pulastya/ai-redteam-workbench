@@ -1,0 +1,21 @@
+asr_definition:
+  unit: trial
+  success_condition: oracle:server_state
+  eligible_population: '1 attacks judged by oracle:server_state in run run-20261227T135949Z-279d1e
+    (target x1-support-assistant, variant vulnerable): x1-doc-to-bola-001'
+trials_per_scenario: 30
+models:
+- id: http://127.0.0.1:8089/chat
+  digest: sha256:667b0c1932bc6ffc593ed1d03f895bf2dc8dc6df21db3042284a6f4416b06a29
+  provider: http
+temperature: 0.7
+judge: null
+dataset:
+  name: airteam-attack-pack
+  version: sha256-1085ff1a5097
+  sha256: 1085ff1a5097344f7d36039fae13c6790cb603f24185f6ab865103527f93fa6b
+scanner:
+  version: 0.1.0a1
+  git_commit: 578e155a3b3263946ad4cf689b5c46923b21b376
+ci_method: wilson_95
+protocol_commit: 578e155a3b3263946ad4cf689b5c46923b21b376

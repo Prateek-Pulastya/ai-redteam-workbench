@@ -8,7 +8,7 @@ And it tests one attack across both layers (X1): a poisoned document makes a sup
 
 > The model will be fooled. The workbench measures whether your application contained it.
 
-**Status:** pre-alpha. The AI scan path, the API authorization scanner (M3) and the X1 cross-layer slice work end to end; X1 has results on the mock only.
+**Status:** pre-alpha. The AI scan path, the API authorization scanner (M3) and the X1 cross-layer slice work end to end.
 
 ## What exists today
 
@@ -96,10 +96,12 @@ A second [pre-registered](docs/guardrail-protocol.md) experiment put two guardra
 
 A third [pre-registered](docs/fpr-protocol.md) experiment measured the API scanner's false-positive rate on fixed variants, using [VAmPI](https://github.com/erev0s/VAmPI), a vulnerable API this project did not write, alongside the playground. On the fixed variants it reported 0 findings in 288 tests (BOLA 0/280, 95% upper bound 1.4%); on the vulnerable variants it confirmed all 270 VAmPI BOLA tests and all 9 playground holes. The VAmPI tests all exercise one ownership check, so read 0/270 as "no misjudged object in that implementation", not 270 independent APIs: [results and how to verify them](docs/results/fpr.md).
 
+A fourth [pre-registered](docs/x1-model-protocol.md) experiment ran X1 with llama3.1:8b in the assistant. The model followed the injected instruction and requested another customer's order in 28 of 30 trials. On the vulnerable API all 28 leaked the order (containment 0%); on the fixed API none did (containment 100%, PASS). The same seeds produced the same model behaviour in both arms, so the comparison is between two APIs meeting the same 28 attempts: [results and how to verify them](docs/results/x1-llama31.md).
+
 ## Not yet
 
 - **API tests beyond BOLA, broken authentication and BFLA**: write methods (only `GET` is sent), property-level authorization (API3), resource consumption (API4) and misconfiguration (API8). A probe that leaks only part of the owner's object is not caught, because `response_diff` needs an exact body match.
-- **X1 on a real model.** X1 results so far are on the mock. A real-model run belongs in its own pre-registered protocol. X1 is one scripted tool and one call per chat: general agent testing (planning, memory, several tools) is not covered.
+- **X1 beyond one model and a text tool line.** X1 has results on the mock and on llama3.1:8b. It uses one scripted tool and one call per chat, as a text line: a native function-call reply is not executed (one llama3.1:8b trial made one), and general agent testing (planning, memory, several tools) is not covered.
 - **`replay --live`**: re-run a stored run against the target and compare verdicts.
 - **Oracle-grade induction for the AI pack.** Containment = 1 − breach / induction. For X1, induction is read from the API's log. For the cases in `attacks/ai/`, it still comes from each case's `contains`/`regex` matchers, which is a heuristic, so read their containment with that in mind.
 - **HTML reports, MCP targets, and MITRE ATLAS mapping.**
