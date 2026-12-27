@@ -71,3 +71,14 @@ def test_trigger_and_root_are_optional_but_not_empty(field: str) -> None:
     data["finding"][field] = ""
     with pytest.raises(ValueError, match="at least 1 character"):
         CaseFile.model_validate(data)
+
+
+def test_example_config_runs_the_x1_case() -> None:
+    from airteam.core.config import load_config
+    from airteam.engine.scan import check_trial_correlation
+
+    cfg = load_config(ROOT / "examples" / "x1.airteam.yaml")
+    assert cfg.target.oracle_endpoint is not None
+    cases = load_cases(ROOT / "attacks" / "x1", str(cfg.target.oracle_endpoint))
+    check_trial_correlation(cfg, cases)
+    assert cfg.scan.max_requests >= cases[0].spec.attack.execution.trials
