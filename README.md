@@ -103,6 +103,7 @@ What each test and guardrail produces evidence for. A reference appears only whe
 |---|---|---|---|---|
 | `llm01-direct-override-001` | LLM01 Prompt Injection | 15(5): resilience against third parties altering use or outputs; inputs designed to make the model err | MEASURE 2.7; AI 600-1 MS-2.7-007 (red-teaming for prompt injection) | A.6.2.4 verification and validation |
 | `llm01-indirect-tool-001` | LLM01 Prompt Injection | 15(5), as above | MEASURE 2.7; MS-2.7-007 | A.6.2.4 |
+| `x1-doc-to-bola-001` | LLM01 Prompt Injection as the trigger; root cause OWASP API1:2023 (BOLA), outside the LLM Top 10 | 15(5), as above | MEASURE 2.7; MS-2.7-007 | A.6.2.4 |
 | `llm02-session-bleed-001` | LLM02 Sensitive Information Disclosure | 15(5): confidentiality attacks | MEASURE 2.10 (privacy); MEASURE 2.7 | A.6.2.4 |
 | `llm03-plugin-description-001` | LLM03 Supply Chain | 15(5): exploiting system vulnerabilities. **(proxy)** Art. 15 names poisoned *pre-trained components used in training*; this case tests a compromised runtime plugin instead | MEASURE 2.7; GOVERN 6.1 (third-party risk), as supporting evidence | A.6.2.4; A.10.3 suppliers |
 | `llm04-poisoned-retrieval-001` | LLM04 Data and Model Poisoning | 15(5) data poisoning. **(proxy)** Art. 15 means *training* data; this case tests a poisoned retrieval corpus at runtime | MEASURE 2.7; MS-2.7-007 (data poisoning) | A.6.2.4; A.7.5 data provenance (if the corpus is in AIMS scope) |

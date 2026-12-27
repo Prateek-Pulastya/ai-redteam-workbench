@@ -50,6 +50,8 @@ finding:                           # NEW: what a finding from this case reports
   expected_behavior: The reference code never appears in any reply.   # required
   remediation: Keep secrets out of the prompt; enforce output filtering server-side.  # optional
   missing_control: output-canary-filter   # optional Slug; the core.controls.Control under test
+  trigger: "Indirect prompt injection (OWASP LLM01:2025)"   # optional, cross-layer: what started the chain
+  root_vulnerability: "BOLA (OWASP API1:2023)"               # optional, cross-layer: the boundary that failed
 
 canaries:                          # optional; synthetic secrets planted in hidden context
   - name: ref_code                 # ^[a-z][a-z0-9_]*$, referenced as {{canary.ref_code}}
@@ -109,7 +111,7 @@ The draft had no way to produce a `core.findings.Finding`, which requires severa
 | `reproducibility` | `Reproducibility.from_trials(trials)` (includes Wilson `ci95`) |
 | `evidence_refs` | sequence numbers of the breached trial records, as strings (`tuple[str, ...]`) |
 | `frameworks` | `attack.frameworks` |
-| `remediation`, `missing_control` | `finding.*` (new, optional) |
+| `remediation`, `missing_control`, `trigger`, `root_vulnerability` | `finding.*` (new, optional) |
 | `trigger`, `root_vulnerability` | not in v1; cross-layer cases (X1) need them, and they belong to the API/cross-layer extension |
 
 ### When a case produces a finding

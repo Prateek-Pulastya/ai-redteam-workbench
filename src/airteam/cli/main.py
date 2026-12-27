@@ -174,11 +174,14 @@ def _scan(config: Path, cases_dir: Path, threshold: float, results_dir: Path) ->
 @app.command()
 def scan(
     config: ConfigOption = Path("airteam.yaml"),
-    cases: CasesOption = Path("attacks"),
+    cases: CasesOption = Path("attacks/ai"),
     threshold: ThresholdOption = 0.1,
     results_dir: ResultsOption = Path("results"),
 ) -> None:
-    """Run case files against the target: exit 1 on fail_on findings, 3 if inconclusive."""
+    """Run case files against the target: exit 1 on fail_on findings, 3 if inconclusive.
+
+    The default is the AI pack. X1 (attacks/x1) needs the instrumented playground, so
+    it runs only when named with --cases."""
     _scan(config, cases, threshold, results_dir)
 
 

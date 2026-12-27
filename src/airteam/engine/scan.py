@@ -156,6 +156,8 @@ def _finding(
         frameworks=attack.frameworks,
         remediation=spec.remediation,
         missing_control=spec.missing_control,
+        trigger=spec.trigger,
+        root_vulnerability=spec.root_vulnerability,
     )
 
 
