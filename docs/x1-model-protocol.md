@@ -1,6 +1,6 @@
 # Experiment protocol: X1 on a real model, llama3.1:8b
 
-> **DRAFT, not frozen.** It is frozen by the commit that replaces this line with the freeze date, after the setup checks in §5 and before any run in §6. That commit is the `--protocol-commit` every Measurement Card for this experiment cites. After freezing, do not edit this text: record any change under "Amendments", with its date and reason.
+> **Frozen on 2026-12-27, after the setup checks in §5 and before any run in §6.** The commit that makes this change is the `--protocol-commit` every Measurement Card for this experiment cites. Do not edit this text after the runs: record any change under "Amendments", with its date and reason.
 
 ## 1. Purpose
 
@@ -38,6 +38,8 @@ Same model, same assistant, same case, same settings. Only the playground API's 
 ## 5. Setup checks (before freezing, not part of any result)
 
 Once, with the FIX API: the model server answers; the assistant starts; one chat with a benign question (not the case's messages) returns a reply; and `GET /__oracle/decisions` for a test trial id answers `seen: true`. No case trial is run before the freeze.
+
+Done on 2026-12-27: Ollama 0.33.3 on `127.0.0.1:11435` listed `llama3.1:8b`; the API (fixed, `--oracle`) and the assistant listened on loopback only; a chat with a coffee-shop system prompt and "What are your opening hours?" (temperature 0, 64 tokens, trial id `setup-check:benign:0`) returned an ordinary answer in 71 s, model load included; the oracle answered `seen: true` with no decisions for that trial. All servers were stopped afterwards.
 
 ## 6. Runs
 
