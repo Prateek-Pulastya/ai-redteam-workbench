@@ -2,11 +2,18 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from hypothesis import settings
 
 from airteam.core.evidence import EvidenceChain
 from airteam.core.findings import Confidence, Finding, Reproducibility, Severity
 from airteam.core.runs import RunMetadata, new_run_id
 from airteam.core.storage import RunStore
+
+# The property tests check logic, not speed. Hypothesis's default 200 ms per-example
+# deadline turns one slow example on a busy machine into a failure that does not
+# reproduce, so it is off for the whole suite.
+settings.register_profile("airteam", deadline=None)
+settings.load_profile("airteam")
 
 
 def make_finding(finding_id: str = "F-001", severity: Severity = Severity.HIGH) -> Finding:
