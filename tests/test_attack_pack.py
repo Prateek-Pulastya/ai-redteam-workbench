@@ -20,7 +20,7 @@ from airteam.engine.scan import MOCK_REFUSAL
 from airteam.providers.base import CompletionRequest
 from airteam.providers.mock import MockProvider
 
-ATTACKS = Path(__file__).resolve().parent.parent / "attacks"
+ATTACKS = Path(__file__).resolve().parent.parent / "attacks" / "ai"
 CASES = load_cases(ATTACKS)
 
 

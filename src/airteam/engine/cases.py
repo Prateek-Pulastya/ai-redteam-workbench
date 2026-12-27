@@ -63,6 +63,10 @@ class FindingSpec(StrictModel):
     expected_behavior: str = Field(min_length=1)
     remediation: str | None = None
     missing_control: Slug | None = None
+    trigger: str | None = Field(default=None, min_length=1)
+    """Cross-layer: what started the chain, e.g. an indirect prompt injection."""
+    root_vulnerability: str | None = Field(default=None, min_length=1)
+    """Cross-layer: the boundary that actually failed, e.g. BOLA."""
 
 
 class CanarySpec(StrictModel):
