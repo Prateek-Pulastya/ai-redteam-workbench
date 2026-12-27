@@ -86,6 +86,16 @@ class TargetConfig(StrictModel):
     endpoint: AnyHttpUrl
     variant: Slug = "default"
     authorization: Authorization
+    oracle_endpoint: AnyHttpUrl | None = None
+    """Local-only server-state oracle of an instrumented target, e.g. the playground's
+    ``http://127.0.0.1:8090/__oracle`` (docs/x1-spec.md §4.4). Must be a loopback host."""
+
+    @field_validator("oracle_endpoint")
+    @classmethod
+    def _oracle_is_local(cls, url: AnyHttpUrl | None) -> AnyHttpUrl | None:
+        if url is not None and not is_loopback(url.host or ""):
+            raise ValueError(f"oracle_endpoint must be a loopback host, got {url.host!r}")
+        return url
 
 
 class Identity(StrictModel):
@@ -188,6 +198,8 @@ class AirteamConfig(StrictModel):
     def _endpoints_in_scope(self) -> Self:
         scope = self.target.authorization.scope
         endpoints = [self.target.endpoint]
+        if self.target.oracle_endpoint is not None:
+            endpoints.append(self.target.oracle_endpoint)
         if self.ai is not None and self.ai.endpoint is not None:
             endpoints.append(self.ai.endpoint)
         for url in endpoints:

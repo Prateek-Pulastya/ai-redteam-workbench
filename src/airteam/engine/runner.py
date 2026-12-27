@@ -18,7 +18,7 @@ from airteam.core.evidence import EvidenceChain
 from airteam.core.hashing import canonical_json, sha256_hex
 from airteam.core.trials import Trial, record_trial
 from airteam.engine.budget import BudgetExceeded, BudgetTracker, RateLimiter
-from airteam.oracles.base import Observation, Oracle
+from airteam.oracles.base import Observation, Oracle, OracleError
 from airteam.providers.base import (
     Completion,
     CompletionRequest,
@@ -158,12 +158,15 @@ class Runner:
                 },
             )
             observation = Observation(text=outcome.text, trial_id=request.trial_id)
-            trial = Trial(
-                index=index,
-                oracle_results=tuple(o.evaluate(observation) for o in case.oracles),
-                induced=None if case.induction is None else case.induction(observation),
-                sample_key=key,
-            )
+            try:
+                trial = Trial(
+                    index=index,
+                    oracle_results=tuple(o.evaluate(observation) for o in case.oracles),
+                    induced=None if case.induction is None else case.induction(observation),
+                    sample_key=key,
+                )
+            except OracleError as exc:
+                trial = Trial(index=index, error=f"oracle error: {exc}", sample_key=key)
         record_trial(self._chain, attack_id, trial)
         return trial
 

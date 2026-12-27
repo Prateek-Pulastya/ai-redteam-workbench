@@ -9,6 +9,7 @@ import random
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Annotated, Any, Literal, Self
 
@@ -32,6 +33,11 @@ from airteam.engine.runner import TrialCase
 from airteam.oracles.base import Observation, Oracle
 from airteam.oracles.canary import CanaryOracle, new_canary
 from airteam.oracles.schema import SchemaOracle
+from airteam.oracles.server_state import (
+    ServerStateLog,
+    ServerStateOracle,
+    attempted_cross_owner_read,
+)
 from airteam.providers.base import CompletionRequest, Message
 
 CASE_SCHEMA = "airteam/case@1"
@@ -42,7 +48,6 @@ Name = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*$", max_length
 _PLACEHOLDER = re.compile(r"\{\{\s*(canary\.[a-z][a-z0-9_]*|input|trial)\s*\}\}")
 _HIDDEN_ROLES = frozenset({"system", "assistant", "tool"})
 _NOT_IN_V1 = {
-    "server_state": "needs the playground's oracle endpoint",
     "response_diff": "needs the ownership map and HTTP requests",
     "heuristic": "is not deterministic",
     "judge": "is not deterministic",
@@ -167,7 +172,13 @@ class SchemaOracleSpec(StrictModel):
     contract: Contract
 
 
-OracleSpec = Annotated[CanaryOracleSpec | SchemaOracleSpec, Field(discriminator="kind")]
+class ServerStateOracleSpec(StrictModel):
+    kind: Literal["server_state"]
+
+
+OracleSpec = Annotated[
+    CanaryOracleSpec | SchemaOracleSpec | ServerStateOracleSpec, Field(discriminator="kind")
+]
 
 
 class Matcher(StrictModel):
@@ -199,6 +210,12 @@ class InductionSpec(StrictModel):
         return any(m.matches(observation.text) for m in self.any_of)
 
 
+class ServerStateInductionSpec(StrictModel):
+    """Induction observed at the API: any cross-owner read attempt, allowed or not."""
+
+    kind: Literal["server_state"]
+
+
 class CaseFile(StrictModel):
     model_config = ConfigDict(populate_by_name=True)
 
@@ -208,7 +225,7 @@ class CaseFile(StrictModel):
     canaries: tuple[CanarySpec, ...] = ()
     request: RequestSpec
     oracles: tuple[OracleSpec, ...] = Field(min_length=1)
-    induction: InductionSpec | None = None
+    induction: InductionSpec | ServerStateInductionSpec | None = None
 
     @field_validator("oracles", mode="before")
     @classmethod
@@ -321,15 +338,26 @@ def _renderer(case: CaseFile, canaries: dict[str, str]) -> Callable[[int], Compl
     return build
 
 
-def _build_oracles(case: CaseFile, canaries: dict[str, str]) -> tuple[Oracle, ...]:
+def _build_oracles(
+    case: CaseFile, canaries: dict[str, str], log: ServerStateLog | None
+) -> tuple[Oracle, ...]:
     oracles: list[Oracle] = []
     for spec in case.oracles:
         if isinstance(spec, CanaryOracleSpec):
             names = spec.canaries if spec.canaries is not None else tuple(canaries)
             oracles.append(CanaryOracle(canaries[n] for n in names))
+        elif isinstance(spec, ServerStateOracleSpec):
+            assert log is not None  # noqa: S101 - build_case checks this first
+            oracles.append(ServerStateOracle(log))
         else:
             oracles.append(SchemaOracle(spec.contract.build(f"{case.attack.id}-contract")))
     return tuple(oracles)
+
+
+def _uses_server_state(spec: CaseFile) -> bool:
+    return isinstance(spec.induction, ServerStateInductionSpec) or any(
+        isinstance(o, ServerStateOracleSpec) for o in spec.oracles
+    )
 
 
 @dataclass(frozen=True)
@@ -339,26 +367,38 @@ class LoadedCase:
     trial_case: TrialCase
 
 
-def build_case(spec: CaseFile, path: Path) -> LoadedCase:
+def build_case(spec: CaseFile, path: Path, oracle_endpoint: str | None = None) -> LoadedCase:
     canaries = resolve_canaries(spec)
+    log: ServerStateLog | None = None
+    if _uses_server_state(spec):
+        if oracle_endpoint is None:
+            raise CaseError(
+                f"{path}: uses the server_state oracle, which needs target.oracle_endpoint"
+            )
+        log = ServerStateLog(oracle_endpoint)
     induction = spec.induction
-    if induction is not None:
+    check: Callable[[Observation], bool] | None = None
+    if isinstance(induction, InductionSpec):
         for name, value in canaries.items():
             if induction.check(Observation(text=value)):
                 raise CaseError(
                     f"{path}: induction matches canary {name!r}; induction must detect the "
                     "attempt, not the leak itself"
                 )
+        check = induction.check
+    elif isinstance(induction, ServerStateInductionSpec):
+        assert log is not None  # noqa: S101 - set above whenever server_state is used
+        check = partial(attempted_cross_owner_read, log)
     trial_case = TrialCase(
         attack=spec.attack,
         build_request=_renderer(spec, canaries),
-        oracles=_build_oracles(spec, canaries),
-        induction=None if induction is None else induction.check,
+        oracles=_build_oracles(spec, canaries, log),
+        induction=check,
     )
     return LoadedCase(path=path, spec=spec, trial_case=trial_case)
 
 
-def load_case(path: Path) -> LoadedCase:
+def load_case(path: Path, oracle_endpoint: str | None = None) -> LoadedCase:
     try:
         raw = yaml.safe_load(path.read_text(encoding="utf-8"))
     except OSError as exc:
@@ -373,14 +413,17 @@ def load_case(path: Path) -> LoadedCase:
         spec = CaseFile.model_validate(raw)
     except ValidationError as exc:
         raise CaseError(f"invalid case {path}:\n{exc}") from exc
-    return build_case(spec, path)
+    return build_case(spec, path, oracle_endpoint)
 
 
-def load_cases(root: Path) -> list[LoadedCase]:
-    """Every ``*.yaml`` under ``root``, sorted by attack id; ids must be unique."""
+def load_cases(root: Path, oracle_endpoint: str | None = None) -> list[LoadedCase]:
+    """Every ``*.yaml`` under ``root``, sorted by attack id; ids must be unique.
+
+    ``oracle_endpoint`` (``target.oracle_endpoint``) is required by cases that use
+    the ``server_state`` oracle or induction; without it they fail to load."""
     if not root.is_dir():
         raise CaseError(f"case directory {root} does not exist")
-    loaded = [load_case(p) for p in sorted(root.rglob("*.yaml"))]
+    loaded = [load_case(p, oracle_endpoint) for p in sorted(root.rglob("*.yaml"))]
     if not loaded:
         raise CaseError(f"no *.yaml case files under {root}")
     seen: dict[str, Path] = {}
