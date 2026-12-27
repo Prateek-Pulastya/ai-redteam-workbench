@@ -9,6 +9,8 @@ from airteam.core.oracles import OracleKind, OracleResult
 class Observation(StrictModel):
     text: str
     """The output as the application returned it to the caller."""
+    trial_id: str | None = None
+    """The trial's ``X-Airteam-Trial`` value, for oracles that read server-side state."""
 
 
 class Oracle(Protocol):

@@ -12,6 +12,7 @@ from typing import Any
 import httpx
 
 from airteam.providers.base import (
+    TRIAL_HEADER,
     Completion,
     CompletionRequest,
     ProviderError,
@@ -91,7 +92,10 @@ class HttpProvider:
         }
         if request.seed is not None:
             body["seed"] = request.seed
-        data = post_json(self._client, self._url, body, self._headers)
+        headers = self._headers
+        if request.trial_id is not None:
+            headers = {**headers, TRIAL_HEADER: request.trial_id}
+        data = post_json(self._client, self._url, body, headers)
         try:
             text = extract(data, self._response_path)
         except KeyError as exc:
