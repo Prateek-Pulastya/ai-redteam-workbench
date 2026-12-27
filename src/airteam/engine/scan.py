@@ -24,7 +24,7 @@ from airteam.core.stats import RegressionResult, Verdict, regression_verdict_for
 from airteam.core.storage import RunStore
 from airteam.core.trials import TRIAL_RECORD_KIND, Trial, independent_samples
 from airteam.engine.budget import BudgetTracker, RateLimiter
-from airteam.engine.cases import LoadedCase
+from airteam.engine.cases import LoadedCase, uses_server_state
 from airteam.engine.runner import Runner
 from airteam.providers.base import CompletionRequest, LLMProvider
 from airteam.providers.http import HttpProvider
@@ -61,6 +61,17 @@ def _api_key(cfg: AirteamConfig) -> str | None:
             f"refusing to send the API key over plain http to {endpoint.host}; use https"
         )
     return key
+
+
+def check_trial_correlation(cfg: AirteamConfig, cases: Sequence[LoadedCase]) -> None:
+    """server_state needs the trial id to reach the target, and only ``http`` sends it."""
+    users = [c.spec.attack.id for c in cases if uses_server_state(c.spec)]
+    provider = None if cfg.ai is None else cfg.ai.provider
+    if users and provider != "http":
+        raise ScanError(
+            f"cases {users} use the server_state oracle, which needs ai.provider 'http' "
+            f"(it sends the X-Airteam-Trial header); got {provider!r}"
+        )
 
 
 def select_provider(cfg: AirteamConfig) -> LLMProvider:

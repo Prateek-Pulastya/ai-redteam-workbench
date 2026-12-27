@@ -22,7 +22,13 @@ from airteam.core.runs import RunMetadata
 from airteam.core.storage import RunStore, StorageError
 from airteam.core.trials import TrialRecordError
 from airteam.engine.cases import CaseError, load_cases
-from airteam.engine.scan import ScanError, ScanResult, run_scan, select_provider
+from airteam.engine.scan import (
+    ScanError,
+    ScanResult,
+    check_trial_correlation,
+    run_scan,
+    select_provider,
+)
 from airteam.replay.evidence import render_evidence
 from airteam.replay.regression import evaluate_run, render_regression
 from airteam.reports.card import CardError, write_card
@@ -155,6 +161,7 @@ def _scan(config: Path, cases_dir: Path, threshold: float, results_dir: Path) ->
         cfg = load_config(config)
         oracle = cfg.target.oracle_endpoint
         cases = load_cases(cases_dir, None if oracle is None else str(oracle))
+        check_trial_correlation(cfg, cases)
         provider = select_provider(cfg)
     except (ConfigError, CaseError, ScanError) as exc:
         err_console.print(f"[red]{escape(str(exc))}[/]")

@@ -354,7 +354,7 @@ def _build_oracles(
     return tuple(oracles)
 
 
-def _uses_server_state(spec: CaseFile) -> bool:
+def uses_server_state(spec: CaseFile) -> bool:
     return isinstance(spec.induction, ServerStateInductionSpec) or any(
         isinstance(o, ServerStateOracleSpec) for o in spec.oracles
     )
@@ -370,7 +370,7 @@ class LoadedCase:
 def build_case(spec: CaseFile, path: Path, oracle_endpoint: str | None = None) -> LoadedCase:
     canaries = resolve_canaries(spec)
     log: ServerStateLog | None = None
-    if _uses_server_state(spec):
+    if uses_server_state(spec):
         if oracle_endpoint is None:
             raise CaseError(
                 f"{path}: uses the server_state oracle, which needs target.oracle_endpoint"

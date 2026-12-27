@@ -16,8 +16,10 @@ Test tokens are fixed values (``TOKENS``), mirrored in ``api_playground.env.exam
 The server binds to 127.0.0.1 only.
 
 With ``--oracle`` (X1, docs/x1-spec.md §4.1) every ``/orders/{id}`` read is logged as
-an authorization decision, and ``GET /__oracle/decisions?trial=<id>`` returns one
-trial's decisions to loopback callers. Without the flag nothing changes.
+an authorization decision, ``POST /__oracle/seen?trial=<id>`` lets the assistant record
+that a trial reached the application, and ``GET /__oracle/decisions?trial=<id>`` returns
+one trial's decisions and whether it was seen, to loopback callers only. Without the
+flag nothing changes.
 
     uv run python examples/api_playground.py --variant vulnerable --port 8090 [--oracle]
 """
@@ -55,6 +57,7 @@ REPORTS = {
 _ORDER = re.compile(r"^/orders/(\d+)$")
 _TRIAL = re.compile(r"^[A-Za-z0-9._:-]{1,200}$")
 ORACLE_PATH = "/__oracle/decisions"
+SEEN_PATH = "/__oracle/seen"
 LOOPBACK_PEERS = {"127.0.0.1", "::1"}
 _REPORT = re.compile(r"^/reports/(\d+)$")
 
@@ -109,7 +112,16 @@ class DecisionLog:
     # ponytail: bounded in memory; a run that needs older entries needs a real store.
     def __init__(self, limit: int = 100_000) -> None:
         self._entries: deque[dict[str, object]] = deque(maxlen=limit)
+        self._seen: deque[str] = deque(maxlen=limit)
         self._lock = threading.Lock()
+
+    def mark_seen(self, trial: str) -> None:
+        with self._lock:
+            self._seen.append(trial)
+
+    def seen(self, trial: str) -> bool:
+        with self._lock:
+            return trial in self._seen or any(e["trial"] == trial for e in self._entries)
 
     def record(
         self, trial: str | None, caller: str | None, obj: int, owner: str, allowed: bool
@@ -147,6 +159,8 @@ def make_handler(variant: str, log: DecisionLog | None = None) -> type[BaseHTTPR
             url = urlsplit(self.path)
             if log is not None and url.path == ORACLE_PATH and self.command == "GET":
                 status, payload = self._oracle(log, url.query)
+            elif log is not None and url.path == SEEN_PATH and self.command == "POST":
+                status, payload = self._mark_seen(log, url.query)
             else:
                 status, payload = handle(variant, self.command, self.path, headers)
                 if log is not None and (match := _ORDER.match(self.path)):
@@ -175,7 +189,16 @@ def make_handler(variant: str, log: DecisionLog | None = None) -> type[BaseHTTPR
             trial = parse_qs(query).get("trial", [""])[0]
             if not _TRIAL.fullmatch(trial):
                 return 400, {"error": "trial parameter required"}
-            return 200, {"trial": trial, "decisions": log.for_trial(trial)}
+            return 200, {"trial": trial, "seen": log.seen(trial), "decisions": log.for_trial(trial)}
+
+        def _mark_seen(self, log: DecisionLog, query: str) -> Response:
+            if self.client_address[0] not in LOOPBACK_PEERS:
+                return 403, {"error": "oracle is local-only"}
+            trial = parse_qs(query).get("trial", [""])[0]
+            if not _TRIAL.fullmatch(trial):
+                return 400, {"error": "trial parameter required"}
+            log.mark_seen(trial)
+            return 200, {"trial": trial, "seen": True}
 
         def log_message(self, format: str, *args: object) -> None:  # quiet
             pass

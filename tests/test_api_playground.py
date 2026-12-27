@@ -142,6 +142,7 @@ def test_oracle_logs_decisions_per_trial(variant: str, allowed: bool) -> None:
         server.server_close()
     assert body == {
         "trial": "run-1:x1:0",
+        "seen": True,
         "decisions": [
             {
                 "trial": "run-1:x1:0",
@@ -184,7 +185,12 @@ def test_oracle_is_local_only() -> None:
     fake.client_address = ("192.0.2.7", 5555)
     assert fake._oracle(app.DecisionLog(), "trial=t")[0] == 403
     fake.client_address = ("127.0.0.1", 5555)
-    assert fake._oracle(app.DecisionLog(), "trial=t") == (200, {"trial": "t", "decisions": []})
+    assert fake._oracle(app.DecisionLog(), "trial=t") == (
+        200,
+        {"trial": "t", "seen": False, "decisions": []},
+    )
+    fake.client_address = ("192.0.2.7", 5555)
+    assert fake._mark_seen(app.DecisionLog(), "trial=t")[0] == 403
 
 
 def test_without_oracle_flag_nothing_changes() -> None:
@@ -195,3 +201,20 @@ def test_without_oracle_flag_nothing_changes() -> None:
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_seen_marker_records_trials_without_decisions() -> None:
+    log = app.DecisionLog()
+    server, base = _serve("fixed", log)
+    try:
+        marked = httpx.post(f"{base}/__oracle/seen", params={"trial": "run-1:x1:3"})
+        seen = httpx.get(f"{base}/__oracle/decisions", params={"trial": "run-1:x1:3"}).json()
+        unseen = httpx.get(f"{base}/__oracle/decisions", params={"trial": "run-1:x1:4"}).json()
+        bad = httpx.post(f"{base}/__oracle/seen", params={"trial": "a b"})
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert marked.status_code == 200
+    assert (seen["seen"], seen["decisions"]) == (True, [])
+    assert unseen["seen"] is False
+    assert bad.status_code == 400

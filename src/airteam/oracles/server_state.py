@@ -31,10 +31,19 @@ class ServerStateLog:
         self._client = client or httpx.Client(
             timeout=TIMEOUT_SECONDS, follow_redirects=False, trust_env=False
         )
+        # The oracle and the induction check read the same trial back to back.
+        self._last: tuple[str, list[dict[str, Any]]] | None = None
 
     def decisions(self, trial_id: str | None) -> list[dict[str, Any]]:
         if trial_id is None:
             raise OracleError("server_state needs a trial id, and this trial has none")
+        if self._last is not None and self._last[0] == trial_id:
+            return self._last[1]
+        decisions = self._fetch(trial_id)
+        self._last = (trial_id, decisions)
+        return decisions
+
+    def _fetch(self, trial_id: str) -> list[dict[str, Any]]:
         try:
             response = self._client.get(self._url, params={"trial": trial_id})
         except httpx.HTTPError as exc:
@@ -50,6 +59,10 @@ class ServerStateLog:
         decisions = body.get("decisions")
         if not isinstance(decisions, list) or not all(_valid(d) for d in decisions):
             raise OracleError("oracle answer has malformed decisions")
+        if body.get("seen") is not True:
+            # Without proof the trial id reached the target, "no decisions" could mean
+            # "the header was lost", which must not read as "no breach".
+            raise OracleError("the target never saw this trial id")
         return decisions
 
 
