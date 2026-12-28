@@ -1,6 +1,6 @@
-# M4 spec: benchmark and v0.1.0 (DRAFT)
+# M4 spec: benchmark and v0.1.0
 
-Status: **draft, decisions D1–D4 open**. When this is accepted, it governs M4 in place of the M4 row of spec v1.1 §0A.15, where the two differ. Any §0A text it changes is listed under "Spec amendments".
+Status: **accepted 2026-12-28**. The author took the recommended option on D1–D4 (§4). This spec governs M4 in place of the M4 row of spec v1.1 §0A.15, where the two differ. The §0A text it changes is listed under "Spec amendments".
 
 ## 1. Where M4 starts
 
@@ -78,7 +78,7 @@ Exit: the X1 mock pair runs from a suite file in CI and gives the published coun
 
 ### 3.3 Acceptance test and fresh install
 
-- **Container acceptance test** (form set by D1).
+- **Container acceptance test** (D1 (a)). `docker compose run --rm acceptance` starts, inside one container, the API with `--oracle`, the assistant and the mock. It then runs the AI pack, the API scan and X1 on the vulnerable variant, restarts the API as fixed, and runs the scans and `airteam regression` again. It checks every exit code and count against the expected output in amended §0A.14.
 - **Fresh-install CI job.** Build the wheel, install it into a clean venv with no repo source on the path, then run the X1 mock quick start and the attack pack on the mock using the repo's `examples/` and `attacks/` folders. The job asserts the exit codes and counts.
 
 Exit: both jobs green on `main`.
@@ -87,7 +87,7 @@ Exit: both jobs green on `main`.
 
 A new pre-registered protocol, `docs/model2-protocol.md`, written and frozen with the same process as the earlier ones (setup checks, freeze commit, arms in registered order, no re-runs).
 
-- **Model:** D2.
+- **Model:** `qwen2.5:7b` (D2).
 - **Arms:** X1 vulnerable and fixed, and the attack pack bare (as the llama3.1:8b baseline). Same N = 30, temperature 0.7, seed 1337 + i, concurrency 2.
 - **Run with the benchmark runner** from a committed suite file.
 - **Hypotheses** drafted with the protocol, before any run. At least: X1 fixed contains every induced attempt, the smoke control stays at 0/30, and no trial errors.
@@ -101,7 +101,9 @@ The Ollama download needs the user's approval, with name, source and size stated
 - Tag `v0.1.0`. The release workflow publishes, and the user approves the `pypi` deployment.
 - Clean-venv check from PyPI, as for 0.1.0a2.
 
-## 4. Decisions needed
+## 4. Decisions
+
+Decided 2026-12-28: **D1 (a), D2 `qwen2.5:7b`, D3 amend to 16, D4 suite files plus hash.** The options are kept below as the record.
 
 **D1. Form of the acceptance test.** §0A.14 assumes the scanner runs on the host against `docker compose up -d`, and one `airteam scan --target playground` covers AI, API and X1. Both clash with what was built:
 
@@ -120,7 +122,7 @@ Options:
 
 **D4. `airteam-bench 0.1.0`.** §0A.15 names this as the data output. Recommended: no separate package. "airteam-bench 0.1.0" is the set of committed suite files plus the case-file hash they record, tagged with the release.
 
-## 5. Spec amendments, if the recommendations are accepted
+## 5. Spec amendments (applied to spec v1.1, 2026-12-28)
 
 - §0A.14: acceptance test becomes the in-container command from D1(a), with its real expected output.
 - §0A.15 M4: "~20 scenarios" becomes "the 16 v0.1 scenarios". `airteam-bench 0.1.0` is defined as in D4.
