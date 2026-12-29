@@ -88,6 +88,8 @@ On the vulnerable API: FAIL, 30/30 breached, induced 30/30, contained 0%, exit c
 
 ## Results
 
+The write-up [Induction is not breach](docs/writeups/induction-is-not-breach.md) brings the four experiments below together.
+
 A [pre-registered](docs/benchmark-protocol.md) baseline against the bare `llama3.1:8b` model (Q4_K_M, no application layer, 30 trials per case, temperature 0.7) breached all 11 attack cases, with attack success rates from 6.7% (LLM10, 2/30) to 100% (LLM07, 30/30). The negative control stayed clean (0/30). Each oracle has its own Measurement Card, and the full run is in the repo and replays offline: [results and how to verify them](docs/results/llama31-8b-baseline.md).
 
 This is a reference point for a model with nothing in front of it.
