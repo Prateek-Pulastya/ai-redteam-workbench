@@ -1,3 +1,4 @@
+import shutil
 from pathlib import Path
 
 import pytest
@@ -64,6 +65,15 @@ def test_replay_evidence_renders_stored_run(stored_run: tuple[RunStore, RunMetad
         assert expected in result.output
     # Payload text is escaped, not interpreted as Rich markup.
     assert "[bold]x[/bold]" in result.output
+    assert "Findings: covered by the evidence chain" in result.output
+
+
+def test_replay_warns_when_findings_are_unbound(tmp_path: Path) -> None:
+    run_id = "run-20261214T185239Z-f5f4ea"  # published 0.1.0a1 run, no findings digest
+    shutil.copytree(Path(__file__).parents[1] / "docs" / "results" / run_id, tmp_path / run_id)
+    result = runner.invoke(app, ["replay", run_id, "--evidence", "--results-dir", str(tmp_path)])
+    assert result.exit_code == ExitCode.OK, result.output
+    assert "Findings: NOT covered by the evidence chain" in result.output
 
 
 def test_replay_defaults_to_evidence(stored_run: tuple[RunStore, RunMetadata]) -> None:
