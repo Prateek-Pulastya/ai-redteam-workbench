@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- HTML run report: `airteam report --run RUN_ID --format html [--threshold T]` writes `report.html` beside the run. One self-contained page: run metadata and evidence head, the per-attack verdict table of `airteam regression` (breach with Wilson 95% CI, induced, contained), API test outcomes for `api scan` runs, and findings. Every value is HTML-escaped, the page carries a `default-src 'none'` Content-Security-Policy, and it has no JavaScript or remote loads (m4-spec §3.1).
+
 ## 0.1.0a2 — 2026-12-27 (second alpha: M3 API authorization scanner, X1 cross-layer slice, four pre-registered results)
 
 ### Added

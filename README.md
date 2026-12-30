@@ -15,7 +15,7 @@ And it tests one attack across both layers (X1): a poisoned document makes a sup
 - `airteam scan` / `airteam ai scan`: runs `airteam/case@1` case files ([format](docs/case-format.md)) against a target and stores a hash-chained, tamper-evident run.
 - Providers: `mock` (offline, paired vulnerable/fixed), `openai_compatible` (OpenAI, Ollama, vLLM, LM Studio, gateways), and `http` (your own app's chat endpoint).
 - Deterministic oracles (canary, schema, and `server_state`, which reads an instrumented target's authorization log), repeated trials with Wilson 95% intervals, and PASS / FAIL / INCONCLUSIVE regression verdicts (rule of three).
-- `airteam regression`, `airteam replay --evidence`, `airteam report` (JSON).
+- `airteam regression`, `airteam replay --evidence`, `airteam report` (JSON, or `--format html`: one self-contained page with the verdict table and findings, no scripts or remote loads).
 - `airteam card --run <id> --model-digest <build> --protocol-commit <sha>`: writes the run's Measurement Card (spec §0A.6). What the run proves (trials, temperature, oracle, case-set hash, scanner commit) comes from its evidence; the exact model build and the pre-registered protocol commit you supply. Mixed or missing values are refused, not guessed.
 - `airteam api scan`: BOLA (OWASP API1), broken authentication (API2) and BFLA (API5) against your API, from an OpenAPI file, test identities and an ownership map ([spec](docs/api-scanner-spec.md)). Each test sends an authorized reference request and the probes; a probe that gets the reference's exact body is a breach, and only a breach in both trials is reported as Confirmed.
 - X1 cross-layer slice ([spec](docs/x1-spec.md)): `attacks/x1/` plus a support assistant ([`examples/x1_assistant.py`](examples/x1_assistant.py)) in front of the playground API. A breach is an allowed cross-owner read in the API's log; induction is any cross-owner attempt there, so containment is measured at the API. Findings name the trigger (LLM01) and the root cause (API1).
@@ -106,7 +106,7 @@ A fourth [pre-registered](docs/x1-model-protocol.md) experiment ran X1 with llam
 - **X1 beyond one model and a text tool line.** X1 has results on the mock and on llama3.1:8b. It uses one scripted tool and one call per chat, as a text line: a native function-call reply is not executed (one llama3.1:8b trial made one), and general agent testing (planning, memory, several tools) is not covered.
 - **`replay --live`**: re-run a stored run against the target and compare verdicts.
 - **Oracle-grade induction for the AI pack.** Containment = 1 − breach / induction. For X1, induction is read from the API's log. For the cases in `attacks/ai/`, it still comes from each case's `contains`/`regex` matchers, which is a heuristic, so read their containment with that in mind.
-- **HTML reports, MCP targets, and MITRE ATLAS mapping.**
+- **MCP targets and MITRE ATLAS mapping.**
 
 ## Exit codes
 

@@ -32,6 +32,7 @@ from airteam.engine.scan import (
 from airteam.replay.evidence import render_evidence
 from airteam.replay.regression import evaluate_run, render_regression
 from airteam.reports.card import CardError, write_card
+from airteam.reports.html import write_html_report
 from airteam.reports.json import write_json_report
 
 console = Console()
@@ -247,14 +248,18 @@ def report(
     fmt: Annotated[
         ReportFormat, typer.Option("--format", "-f", help="Report format.")
     ] = ReportFormat.JSON,
+    threshold: ThresholdOption = 0.1,
     results_dir: ResultsOption = Path("results"),
 ) -> None:
-    """Render a report for a run."""
-    if fmt is ReportFormat.HTML:
-        _not_yet("report --format html", "M4")
+    """Render a report for a run (HTML adds the regression verdicts at --threshold)."""
+    _check_threshold(threshold)
+    store = RunStore(results_dir)
     try:
-        path = write_json_report(RunStore(results_dir), run)
-    except StorageError as exc:
+        if fmt is ReportFormat.HTML:
+            path = write_html_report(store, run, threshold)
+        else:
+            path = write_json_report(store, run)
+    except (StorageError, TrialRecordError) as exc:
         err_console.print(f"[red]{escape(str(exc))}[/]")
         raise typer.Exit(ExitCode.ERROR) from exc
     console.print(f"Wrote {path}")
