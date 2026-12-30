@@ -278,7 +278,7 @@ def test_committed_inputs_pass(repo: Path) -> None:
 def test_untracked_case_file_is_refused(repo: Path) -> None:
     suite = _protocol_repo(repo)
     (repo / "cases" / "planted.yaml").write_text("x: 2\n", encoding="utf-8")
-    with pytest.raises(BenchmarkError, match="uncommitted files"):
+    with pytest.raises(BenchmarkError, match=r"case file .* is not committed|uncommitted files"):
         _inputs(suite)
 
 
@@ -288,7 +288,7 @@ def test_ignored_case_file_is_refused(repo: Path) -> None:
     _git(repo, "add", ".gitignore")
     _git(repo, "commit", "-q", "-m", "ignore")
     (repo / "cases" / "hidden.yaml").write_text("x: 3\n", encoding="utf-8")
-    with pytest.raises(BenchmarkError, match="uncommitted files"):
+    with pytest.raises(BenchmarkError, match=r"case file .* is not committed|uncommitted files"):
         _inputs(suite)
 
 
@@ -361,3 +361,46 @@ def test_undecided_arm_makes_suite_inconclusive(arm: ArmResult) -> None:
     )
     assert summary.exit_code is ExitCode.INCONCLUSIVE
     assert "incomplete or undecided" in render_markdown(summary)
+
+
+def test_token_in_out_of_scope_url_is_not_stored(tmp_path: Path) -> None:
+    token = "qs-token-should-not-be-stored-987654"
+    bad = x1_e2e.config("http://127.0.0.1:1", "http://127.0.0.1:2", "vulnerable")
+    # The scope validator quotes the full URL in its message.
+    bad["ai"]["endpoint"] = f"http://evil.example.com/chat?token={token}"
+    _write(tmp_path / "bad.yaml", bad)
+    suite = _write(
+        tmp_path / "suite.yaml",
+        {"suite": "s", "arms": [{"id": "a", "kind": "ai", "config": "bad.yaml", "cases": "x"}]},
+    )
+    summary, out = run_suite(suite, RunStore(tmp_path / "r"), 0.1)
+    assert summary.arms[0].error is not None
+    for path in out.iterdir():
+        text = path.read_text(encoding="utf-8")
+        assert token not in text
+
+
+def test_symlinked_case_to_uncommitted_file_is_refused(repo: Path, tmp_path: Path) -> None:
+    suite = _protocol_repo(repo)
+    target = tmp_path / "outside.yaml"
+    target.write_text("x: 9\n", encoding="utf-8")
+    link = repo / "cases" / "linked.yaml"
+    try:
+        link.symlink_to(target)
+    except OSError:
+        pytest.skip("symlinks need extra privileges on this system")
+    _git(repo, "add", "cases/linked.yaml")
+    _git(repo, "commit", "-q", "-m", "committed symlink to an uncommitted file")
+    with pytest.raises(BenchmarkError, match="outside the repository"):
+        _inputs(suite)
+
+
+def test_pathspec_magic_cannot_match_another_file(repo: Path) -> None:
+    suite = _protocol_repo(repo)  # commits cfg.yaml
+    data = yaml.safe_load(suite.read_text(encoding="utf-8"))
+    data["arms"][0]["config"] = "[c]fg.yaml"  # as a glob it would match cfg.yaml
+    (repo / "[c]fg.yaml").write_text("x: 2\n", encoding="utf-8")
+    _write(suite, data)
+    _git(repo, "commit", "-q", "-m", "glob-named config", "--", "suite.yaml")
+    with pytest.raises(BenchmarkError, match="is not committed"):
+        _inputs(suite)

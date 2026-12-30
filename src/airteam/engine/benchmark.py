@@ -9,6 +9,7 @@ Starting or resetting targets stays with the user. An arm that needs a fresh tar
 is run alone with ``--arm``.
 """
 
+import re
 import subprocess
 from collections import Counter
 from collections.abc import Sequence
@@ -133,7 +134,8 @@ def load_suite(path: Path) -> Suite:
 def _git(cwd: Path, *args: str) -> str | None:
     try:
         result = subprocess.run(  # noqa: S603 - fixed argv, no shell
-            ["git", "-C", str(cwd), *args],  # noqa: S607
+            # Paths are matched literally: '*', '?' or '[' in a name never widen a check.
+            ["git", "--literal-pathspecs", "-C", str(cwd), *args],  # noqa: S607
             capture_output=True,
             text=True,
             timeout=10,
@@ -203,8 +205,12 @@ def check_inputs(protocol: Path, suite_file: Path, arms: Sequence[Arm], base: Pa
             rel = inside(cases)
             if rel is None:
                 raise BenchmarkError(f"arm {arm.id} cases {cases} are outside the repository")
-            if not _git(root, "ls-files", "--", rel):
-                raise BenchmarkError(f"arm {arm.id} cases {cases} are not committed")
+            files = sorted(cases.rglob("*.yaml"))
+            if not files:
+                raise BenchmarkError(f"arm {arm.id} cases {cases} hold no case files")
+            for case_file in files:
+                # Resolved: a committed symlink to an uncommitted file is refused.
+                tracked(case_file.resolve(), f"arm {arm.id} case file")
             extra = _git(root, "ls-files", "--others", "--", rel)
             if extra is None or extra:
                 raise BenchmarkError(
@@ -288,11 +294,23 @@ def _safe_error(exc: Exception) -> str:
     cause = exc.__cause__
     if isinstance(cause, ValidationError):
         reasons = "; ".join(
-            f"{'.'.join(str(x) for x in e['loc']) or '<root>'}: {e['msg']}"
+            # Custom validators may quote the value (a URL, say): keep only the type.
+            f"{'.'.join(str(x) for x in e['loc']) or '<root>'}: "
+            + (e["type"] if e["type"] in _CUSTOM_ERRORS else e["msg"])
             for e in cause.errors(include_input=False, include_url=False)
         )
-        return f"{first} {reasons}"
-    return first
+        first = f"{first} {reasons}"
+    return _scrub_urls(first)
+
+
+_CUSTOM_ERRORS = {"value_error", "assertion_error"}
+_USERINFO = re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[^/\s@]+@")
+_QUERY = re.compile(r"(?i)(\b[a-z][a-z0-9+.-]*://[^\s?#'\"]*)[?#][^\s'\"]*")
+
+
+def _scrub_urls(text: str) -> str:
+    """Drop credentials and query strings from any URL: they may hold tokens."""
+    return _QUERY.sub(r"\1?[redacted]", _USERINFO.sub(r"\1[redacted]@", text))
 
 
 def run_suite(
