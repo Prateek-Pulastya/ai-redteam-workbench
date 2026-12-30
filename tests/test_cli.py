@@ -60,7 +60,7 @@ def test_replay_evidence_renders_stored_run(stored_run: tuple[RunStore, RunMetad
     store, meta = stored_run
     result = runner.invoke(app, ["replay", meta.run_id, "--evidence", *_results(store)])
     assert result.exit_code == ExitCode.OK, result.output
-    for expected in (meta.run_id, "verified", "2 records", "F-001", "7/10", "Root: BOLA"):
+    for expected in (meta.run_id, "verified", "3 records", "F-001", "7/10", "Root: BOLA"):
         assert expected in result.output
     # Payload text is escaped, not interpreted as Rich markup.
     assert "[bold]x[/bold]" in result.output

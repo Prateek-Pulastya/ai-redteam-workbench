@@ -5,6 +5,9 @@
 ### Added
 - HTML run report: `airteam report --run RUN_ID --format html [--threshold T]` writes `report.html` beside the run. One self-contained page: run metadata and evidence head, the per-attack verdict table of `airteam regression` (breach with Wilson 95% CI, induced, contained), API test outcomes for `api scan` runs, and findings. Every value is HTML-escaped, the page carries a `default-src 'none'` Content-Security-Policy, and it has no JavaScript or remote loads (m4-spec §3.1). The page opens with the overall outcome (Breached / Inconclusive / Held) and draws each attack's breach rate as a 0–100% ruler with its Wilson 95% band and the threshold. API scan runs are headlined from the scanner's own per-test outcomes, since the rate threshold applies only to sampled LLM trials. Long lists fold into native `<details>`; print styles keep it usable on paper.
 
+### Security
+- `findings.json` is now bound to the evidence chain. `RunStore.save` appends a final `findings_digest` record (SHA-256 of the canonical findings JSON), so it is covered by `evidence_head`; `RunStore.load` fails closed (`StorageError`) when the findings do not match, or when the record is missing or not last. Runs written by 0.1.0a1 and 0.1.0a2 have no digest: they still load, unchanged, and are reported as unbound (`evidence.findings_bound: false` in `report.json`, and the HTML provenance says the findings are not covered). Published evidence in `docs/results/` is not rewritten.
+
 ## 0.1.0a2 — 2026-12-27 (second alpha: M3 API authorization scanner, X1 cross-layer slice, four pre-registered results)
 
 ### Added

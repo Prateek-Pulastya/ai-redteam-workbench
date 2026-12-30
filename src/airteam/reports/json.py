@@ -17,7 +17,7 @@ from airteam.core.base import StrictModel
 from airteam.core.evidence import GENESIS_HASH, EvidenceRecord
 from airteam.core.findings import Confidence, Finding, Severity, most_severe_first
 from airteam.core.runs import RunMetadata
-from airteam.core.storage import RunStore
+from airteam.core.storage import RunStore, findings_bound
 
 REPORT = "report.json"
 
@@ -27,6 +27,9 @@ class EvidenceSummary(StrictModel):
     head: str
     verified: bool
     """Always true: unverifiable runs fail to load and never reach the writer."""
+    findings_bound: bool
+    """True when the chain carries a verified findings digest; false only for runs from
+    releases that predate findings binding, whose findings.json is not covered."""
 
 
 class FindingCounts(StrictModel):
@@ -61,6 +64,7 @@ def build_report(
             records=len(records),
             head=records[-1].record_hash if records else GENESIS_HASH,
             verified=True,
+            findings_bound=findings_bound(records),
         ),
         summary=FindingCounts(
             total=len(findings),

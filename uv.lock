@@ -8,7 +8,7 @@ resolution-markers = [
 
 [[package]]
 name = "airteam"
-version = "0.1.0a2"
+version = "0.1.0a3.dev0"
 source = { editable = "." }
 dependencies = [
     { name = "httpx" },

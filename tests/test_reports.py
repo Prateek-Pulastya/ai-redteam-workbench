@@ -22,9 +22,10 @@ def test_report_written_beside_run(stored_run: tuple[RunStore, RunMetadata]) -> 
     raw = json.loads(path.read_text(encoding="utf-8"))
     assert raw["schema_version"] == "1"
     assert raw["evidence"] == {
-        "records": 2,
+        "records": 3,  # request, response, findings_digest
         "head": store.load(meta.run_id)[1][-1].record_hash,
         "verified": True,
+        "findings_bound": True,
     }
     assert raw["summary"]["total"] == 2
     assert raw["summary"]["by_severity"]["critical"] == 1

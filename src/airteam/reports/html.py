@@ -441,12 +441,19 @@ def _provenance(report: RunReport) -> str:
         ("Evidence head", report.evidence.head),
     ]
     rows = "".join(f'<tr><td>{_e(k)}</td><td class="mono">{_e(v)}</td></tr>' for k, v in fields)
+    findings_note = (
+        "whose SHA-256 is the last evidence record, so the hash chain covers it and it is "
+        "verified when the run loads."
+        if report.evidence.findings_bound
+        else "which the hash chain does not cover: this run predates findings binding "
+        "(airteam 0.1.0a2 and earlier)."
+    )
     return (
         "<h2>Provenance</h2>"
         "<p>The verdicts and the breach, induced and contained counts are recomputed from "
         "the stored, hash-chained evidence, which is verified when the run loads. The "
-        "findings list comes from <code>findings.json</code>, which the hash chain does not "
-        "cover. To recompute the verdicts without this page:</p>"
+        f"findings list comes from <code>findings.json</code>, {findings_note} "
+        "To recompute the verdicts without this page:</p>"
         f'<p class="verify">airteam regression --run {_e(run.run_id)}</p>'
         f'<div class="scroll"><table class="prov"><tbody>{rows}</tbody></table></div>'
     )
