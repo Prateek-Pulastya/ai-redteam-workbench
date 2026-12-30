@@ -252,6 +252,10 @@ def _api_hero(
     gaps = []
     if plan is None:
         gaps.append("the run has no test plan record, so its coverage cannot be checked")
+    elif not isinstance(planned_tests, list):
+        gaps.append("the test plan record is malformed")
+    if not verdicts:
+        gaps.append("no authorization test was run")
     if missing:
         gaps.append(f"{missing} planned test(s) never ran")
     if blocking:

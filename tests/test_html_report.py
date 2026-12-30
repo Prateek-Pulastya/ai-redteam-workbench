@@ -288,3 +288,18 @@ def test_provenance_does_not_overclaim_findings(stored_run: tuple[RunStore, RunM
     page = write_html_report(store, meta.run_id, 0.1, generated_at=WHEN).read_text("utf-8")
     assert "Every number above" not in page
     assert "which the hash chain does not cover" in page
+
+
+def test_api_run_with_no_tests_is_not_held(tmp_path: Path) -> None:
+    page = _page(tmp_path, _api_chain([], []))
+    assert "<h1>Held</h1>" not in page
+    assert "No authorization test was run" in page
+
+
+def test_api_run_with_malformed_plan_is_not_held(tmp_path: Path) -> None:
+    chain = EvidenceChain()
+    chain.append("api_plan", {"trials": 2, "tests": "oops", "not_run": []})
+    chain.append("api_verdict", {"test_id": "t1", "outcome": "denied", "reason": "403"})
+    page = _page(tmp_path, chain)
+    assert "<h1>Inconclusive</h1>" in page
+    assert "malformed" in page
