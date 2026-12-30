@@ -72,7 +72,7 @@ arms:
 - **Protocol integrity.** If `protocol` is set, the runner refuses to start when the git tree is dirty, or when the protocol file is uncommitted. It records the commit in every run manifest (already done) and in the suite summary.
 - **Arm outcomes.** Exit 1 (findings) is a normal result and does not stop the suite. Exit 2 (config or scope error) stops it. Exit 3 is recorded and the suite continues.
 - **Output.** `<results-dir>/bench-<suite>-<timestamp>/summary.json`, plus `summary.md` with one table: arm, case, verdict, breach with CI, induced, contained, run id, exit. The result docs quote this table instead of being written by hand.
-- Suite files for the four existing experiments are committed, so each can be re-run as recorded. They are not re-run for M4.
+- Suite files are committed for the X1 llama3.1:8b experiment (`bench/x1-llama31.yaml`, with its protocol) and the X1 mock pair (`bench/x1-mock.yaml`). They are not re-run for M4. *As built:* the baseline and guardrail configs were never committed (local endpoints, kept out of git), and the stored FPR configs hold a machine-specific VAmPI path and an OpenAPI path relative to where they were copied for the run; published records are not edited, so these three experiments have no suite file. The protocol gate also requires every input of the selected arms to be committed, and the suite exits 3 when any arm is incomplete or inconclusive (security review).
 
 Exit: the X1 mock pair runs from a suite file in CI and gives the published counts (vulnerable 30/30 FAIL, fixed 0/30 PASS).
 
