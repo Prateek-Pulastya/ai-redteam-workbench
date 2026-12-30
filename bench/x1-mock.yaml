@@ -1,0 +1,16 @@
+# X1 on the mock model (README "X1 quick start"): no download, deterministic.
+# Same scanner configs as the llama3.1 experiment: the model is the assistant's
+# --model flag, not part of the scanner config. Start the API with --oracle and the
+# matching --variant, and the assistant with --model mock, then run one arm at a time:
+#   airteam benchmark --suite bench/x1-mock.yaml --arm vul    # expect FAIL 30/30
+#   airteam benchmark --suite bench/x1-mock.yaml --arm fix    # expect PASS 0/30
+suite: x1-mock
+arms:
+  - id: vul
+    kind: ai
+    config: ../docs/results/x1-llama31/configs/vul.yaml
+    cases: ../attacks/x1
+  - id: fix
+    kind: ai
+    config: ../docs/results/x1-llama31/configs/fix.yaml
+    cases: ../attacks/x1

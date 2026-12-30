@@ -114,12 +114,6 @@ def test_report_errors_exit_2(tmp_path: Path, args: list[str]) -> None:
     assert result.exit_code == ExitCode.ERROR
 
 
-@pytest.mark.parametrize(
-    "args",
-    [
-        ["benchmark"],
-    ],
-)
-def test_unimplemented_commands_exit_with_error(args: list[str]) -> None:
-    result = runner.invoke(app, args)
+def test_benchmark_needs_a_suite() -> None:
+    result = runner.invoke(app, ["benchmark"])
     assert result.exit_code == ExitCode.ERROR

@@ -21,6 +21,7 @@ from airteam.core.oracles import OracleKind
 from airteam.core.runs import RunMetadata
 from airteam.core.storage import RunStore, StorageError
 from airteam.core.trials import TrialRecordError
+from airteam.engine.benchmark import BenchmarkError, run_suite
 from airteam.engine.cases import CaseError, load_cases
 from airteam.engine.scan import (
     ScanError,
@@ -187,9 +188,48 @@ def scan(
 
 
 @app.command()
-def benchmark() -> None:
-    """Run the benchmark suite."""
-    _not_yet("benchmark", "M4")
+def benchmark(
+    suite: Annotated[Path, typer.Option("--suite", help="Suite file listing the arms in order.")],
+    arm: Annotated[
+        list[str] | None,
+        typer.Option("--arm", help="Run only this arm (repeatable); the suite order is kept."),
+    ] = None,
+    threshold: ThresholdOption = 0.1,
+    results_dir: ResultsOption = Path("results"),
+) -> None:
+    """Run a suite's arms in registered order: exit 2 if an arm cannot start, 3 if any
+    arm is inconclusive, else 0 (FAIL verdicts are results, not errors)."""
+    _check_threshold(threshold)
+    try:
+        summary, out = run_suite(suite, RunStore(results_dir), threshold, tuple(arm or ()))
+    except BenchmarkError as exc:
+        err_console.print(f"[red]{escape(str(exc))}[/]")
+        raise typer.Exit(ExitCode.ERROR) from exc
+    table = Table(title=f"Benchmark {summary.suite}")
+    for column in ("arm", "case", "verdict", "breached", "95% CI", "induced", "contained", "exit"):
+        table.add_column(column)
+    for result in summary.arms:
+        if result.error is not None:
+            table.add_row(result.id, "-", f"[red]error[/]: {escape(result.error)}", *"----", "2")
+            continue
+        for r in result.rows:
+            table.add_row(
+                escape(result.id),
+                escape(r.case),
+                escape(r.verdict),
+                r.breached,
+                r.ci95,
+                r.induced,
+                r.contained,
+                str(result.exit_code),
+            )
+    console.print(table)
+    if summary.protocol_commit:
+        console.print(f"Protocol {escape(str(summary.protocol))} at {summary.protocol_commit}")
+    if summary.stopped:
+        err_console.print("[red]Stopped: an arm exited 2; later arms were not run.[/]")
+    console.print(f"Wrote {out}")
+    raise typer.Exit(summary.exit_code)
 
 
 def _load_run(

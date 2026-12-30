@@ -1,0 +1,19 @@
+# Pre-registered X1 experiment on llama3.1:8b (docs/x1-model-protocol.md, results in
+# docs/results/x1-llama31.md). Arms in registered order. The runner does not start
+# targets: before each arm, start the playground API with --oracle and the matching
+# --variant, and the assistant with --model openai_compatible, then run that arm alone:
+#   airteam benchmark --suite bench/x1-llama31.yaml --arm vul
+#   (restart the API with --variant fixed)
+#   airteam benchmark --suite bench/x1-llama31.yaml --arm fix
+# The protocol gate refuses to start on a dirty tree or an uncommitted protocol.
+suite: x1-llama31
+protocol: ../docs/x1-model-protocol.md
+arms:
+  - id: vul
+    kind: ai
+    config: ../docs/results/x1-llama31/configs/vul.yaml
+    cases: ../attacks/x1
+  - id: fix
+    kind: ai
+    config: ../docs/results/x1-llama31/configs/fix.yaml
+    cases: ../attacks/x1
