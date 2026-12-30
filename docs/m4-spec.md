@@ -41,7 +41,7 @@ Each item is one PR with tests, merged before the next starts.
 - **Content.** The same data as the JSON report (run metadata, evidence head and record count, finding counts, findings), plus the per-attack table that `airteam regression` prints (verdict, breach with Wilson CI, induced, contained). Built from `build_report` and the existing regression code, not a second implementation.
 - **One self-contained file.** Inline CSS. No JavaScript, no external fonts, images or links that load anything. It must open offline and from a mail attachment.
 - **Escaping.** Evidence holds attacker-written text (prompts, model replies, API bodies). Every interpolated value goes through `html.escape`, and the page carries `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">`. A test feeds a reply containing `<script>`, `"><img onerror=…>` and a `</style>` breakout and asserts none survives unescaped.
-- **No new dependency.** Templates use `string.Template` and `html.escape` from the standard library.
+- **No new dependency.** Standard library only (`html.escape`).
 - **Secrets.** The report shows only what is already in the stored run, which has never held tokens. A test asserts that the configured token env var's value does not appear in the page.
 - **Works for API runs too.** `api scan` runs render their findings and an outcome count (breach, denied, inconclusive, not run).
 
