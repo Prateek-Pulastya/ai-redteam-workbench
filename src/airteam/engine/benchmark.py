@@ -11,6 +11,7 @@ is run alone with ``--arm``.
 
 import subprocess
 from collections import Counter
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal, Self
@@ -83,7 +84,15 @@ class ArmResult(StrictModel):
     run_id: str | None = None
     exit_code: int
     error: str | None = None
+    complete: bool = True
+    """False when the budget stopped the scan or configured coverage went untested."""
+    inconclusive: bool = False
+    """True when any case or API test was neither breached nor shown safe."""
     rows: tuple[Row, ...] = ()
+
+    @property
+    def undecided(self) -> bool:
+        return not self.complete or self.inconclusive or self.exit_code == ExitCode.INCONCLUSIVE
 
 
 class Summary(StrictModel):
@@ -103,7 +112,9 @@ class Summary(StrictModel):
     def exit_code(self) -> ExitCode:
         if self.stopped:
             return ExitCode.ERROR
-        if any(a.exit_code == ExitCode.INCONCLUSIVE for a in self.arms):
+        # An arm's exit 1 (findings) outranks incompleteness in its own exit code, so
+        # completeness is checked separately: the suite never exits 0 over a gap.
+        if any(a.undecided for a in self.arms):
             return ExitCode.INCONCLUSIVE
         return ExitCode.OK
 
@@ -157,6 +168,59 @@ def check_protocol(protocol: Path) -> str:
     return commit
 
 
+def check_inputs(protocol: Path, suite_file: Path, arms: Sequence[Arm], base: Path) -> None:
+    """For a protocol run, every input the arms read must be committed: the suite
+    file, each arm's config and case directory, and an OpenAPI file inside the repo.
+
+    A case directory may hold no untracked or ignored files, since the scan loads
+    every ``*.yaml`` under it. An OpenAPI file outside the repo (a third-party API
+    checkout) is allowed: its SHA-256 is recorded in the run manifest.
+    """
+    top = _git(protocol.parent, "rev-parse", "--show-toplevel")
+    if not top:
+        raise BenchmarkError("cannot find the git repository of the protocol")
+    root = Path(top).resolve()
+
+    def inside(path: Path) -> str | None:
+        try:
+            return path.resolve().relative_to(root).as_posix()
+        except ValueError:
+            return None
+
+    def tracked(path: Path, what: str) -> None:
+        rel = inside(path)
+        if rel is None:
+            raise BenchmarkError(f"{what} {path} is outside the repository of the protocol")
+        if _git(root, "ls-files", "--error-unmatch", "--", rel) is None:
+            raise BenchmarkError(f"{what} {path} is not committed")
+
+    tracked(suite_file, "suite file")
+    for arm in arms:
+        config = arm.config if arm.config.is_absolute() else base / arm.config
+        tracked(config, f"arm {arm.id} config")
+        if arm.cases is not None:
+            cases = arm.cases if arm.cases.is_absolute() else base / arm.cases
+            rel = inside(cases)
+            if rel is None:
+                raise BenchmarkError(f"arm {arm.id} cases {cases} are outside the repository")
+            if not _git(root, "ls-files", "--", rel):
+                raise BenchmarkError(f"arm {arm.id} cases {cases} are not committed")
+            extra = _git(root, "ls-files", "--others", "--", rel)
+            if extra is None or extra:
+                raise BenchmarkError(
+                    f"arm {arm.id} cases {cases} hold uncommitted files:\n{extra or '?'}"
+                )
+        if arm.kind == "api":
+            try:
+                api = load_config(config).api
+            except ConfigError as exc:
+                raise BenchmarkError(f"arm {arm.id}: {_safe_error(exc)}") from exc
+            if api is not None and api.openapi is not None:
+                spec = api.openapi if api.openapi.is_absolute() else config.parent / api.openapi
+                if inside(spec) is not None:
+                    tracked(spec, f"arm {arm.id} OpenAPI file")
+
+
 def _rows(store: RunStore, run_id: str, kind: str, threshold: float) -> tuple[Row, ...]:
     """Summary rows from the stored run, so they share its hash-chain verification."""
     _, records, _ = store.load(run_id)
@@ -190,6 +254,7 @@ def _run_arm(arm: Arm, base: Path, store: RunStore, threshold: float) -> ArmResu
         if arm.kind == "api":
             api = run_api_scan(cfg, config.parent, store)
             run_id, code = api.meta.run_id, api.exit_code
+            complete = api.complete and not any(n.blocking for n in api.plan.not_run)
         else:
             cases = arm.cases or Path()  # Arm guarantees cases for ai arms
             cases_dir = cases if cases.is_absolute() else base / cases
@@ -197,16 +262,37 @@ def _run_arm(arm: Arm, base: Path, store: RunStore, threshold: float) -> ArmResu
             loaded = load_cases(cases_dir, None if oracle is None else str(oracle))
             check_trial_correlation(cfg, loaded)
             ai = run_scan(cfg, loaded, select_provider(cfg), store, threshold)
-            run_id, code = ai.meta.run_id, ai.exit_code
+            run_id, code, complete = ai.meta.run_id, ai.exit_code, ai.complete
     except (ConfigError, CaseError, ScanError, RequestRefused) as exc:
-        return ArmResult(id=arm.id, kind=arm.kind, exit_code=ExitCode.ERROR, error=str(exc))
+        return ArmResult(id=arm.id, kind=arm.kind, exit_code=ExitCode.ERROR, error=_safe_error(exc))
+    rows = _rows(store, run_id, arm.kind, threshold)
+    decided = {"breach", "denied"} if arm.kind == "api" else {"PASS", "FAIL"}
     return ArmResult(
         id=arm.id,
         kind=arm.kind,
         run_id=run_id,
         exit_code=code,
-        rows=_rows(store, run_id, arm.kind, threshold),
+        complete=complete,
+        inconclusive=not rows or any(r.verdict not in decided for r in rows),
+        rows=rows,
     )
+
+
+def _safe_error(exc: Exception) -> str:
+    """A message fit to store in the summary: never the offending input values.
+
+    Pydantic's message quotes the rejected input; only its locations and reasons
+    are kept. Other errors keep their first line, which names the problem.
+    """
+    first = str(exc).splitlines()[0] if str(exc) else type(exc).__name__
+    cause = exc.__cause__
+    if isinstance(cause, ValidationError):
+        reasons = "; ".join(
+            f"{'.'.join(str(x) for x in e['loc']) or '<root>'}: {e['msg']}"
+            for e in cause.errors(include_input=False, include_url=False)
+        )
+        return f"{first} {reasons}"
+    return first
 
 
 def run_suite(
@@ -227,6 +313,8 @@ def run_suite(
     if suite.protocol is not None:
         protocol = suite.protocol if suite.protocol.is_absolute() else base / suite.protocol
         protocol_commit = check_protocol(protocol)
+        selected = [a for a in suite.arms if not only or a.id in only]
+        check_inputs(protocol, suite_path, selected, base)
     started = datetime.now(UTC)
 
     results: list[ArmResult] = []
@@ -293,6 +381,13 @@ def render_markdown(summary: Summary) -> str:
                 f"| {arm.id} | {_cell(r.case)} | {r.verdict} | {r.breached} | {r.ci95} "
                 f"| {r.induced} | {r.contained} | {run} | {arm.exit_code} |"
             )
+    undecided = [a.id for a in summary.arms if a.error is None and a.undecided]
+    if undecided:
+        lines += [
+            "",
+            f"Arms incomplete or undecided (suite exit 3): {', '.join(undecided)}. A budget "
+            "stop, untested coverage or an inconclusive case means the run cannot pass.",
+        ]
     if summary.stopped:
         lines += ["", "Stopped: the last arm exited 2 (configuration or scope error)."]
     return "\n".join(lines) + "\n"

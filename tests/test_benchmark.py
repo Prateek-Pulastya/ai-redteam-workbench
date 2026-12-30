@@ -6,6 +6,7 @@ counts (vulnerable 30/30 FAIL, fixed 0/30 PASS).
 
 import json
 import subprocess
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +22,10 @@ from airteam.core.storage import RunStore
 from airteam.engine.benchmark import (
     SUMMARY_JSON,
     SUMMARY_MD,
+    ArmResult,
     BenchmarkError,
+    Summary,
+    check_inputs,
     check_protocol,
     load_suite,
     render_markdown,
@@ -77,6 +81,7 @@ def test_x1_mock_pair_gives_published_counts(tmp_path: Path, x1_suite: Path) -> 
     )
     assert (f.verdict, f.breached, f.induced, f.contained) == ("PASS", "0/30", "30/30", "100%")
     assert summary.exit_code is ExitCode.OK  # a FAIL verdict is a result, not an error
+    assert all(a.complete and not a.inconclusive for a in summary.arms)
     assert not summary.stopped
     # Both runs are real stored runs, and the summary files are written.
     for arm in summary.arms:
@@ -238,3 +243,121 @@ def test_committed_suites_are_valid(path: Path) -> None:
             assert (base / arm.cases).is_dir(), arm.cases
     if suite.protocol is not None:
         assert (base / suite.protocol).is_file()
+
+
+# Protocol runs: every input must be committed (security review).
+
+
+def _protocol_repo(repo: Path) -> Path:
+    """A committed protocol, suite, config and case directory inside ``repo``."""
+    (repo / "cases").mkdir()
+    (repo / "cases" / "a.yaml").write_text("x: 1\n", encoding="utf-8")
+    (repo / "cfg.yaml").write_text("x: 1\n", encoding="utf-8")
+    suite = _write(
+        repo / "suite.yaml",
+        {
+            "suite": "p",
+            "protocol": "protocol.md",
+            "arms": [{"id": "a", "kind": "ai", "config": "cfg.yaml", "cases": "cases"}],
+        },
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "-m", "inputs")
+    return suite
+
+
+def _inputs(suite: Path) -> None:
+    s = load_suite(suite)
+    check_inputs(suite.parent / "protocol.md", suite, s.arms, suite.parent)
+
+
+def test_committed_inputs_pass(repo: Path) -> None:
+    _inputs(_protocol_repo(repo))
+
+
+def test_untracked_case_file_is_refused(repo: Path) -> None:
+    suite = _protocol_repo(repo)
+    (repo / "cases" / "planted.yaml").write_text("x: 2\n", encoding="utf-8")
+    with pytest.raises(BenchmarkError, match="uncommitted files"):
+        _inputs(suite)
+
+
+def test_ignored_case_file_is_refused(repo: Path) -> None:
+    suite = _protocol_repo(repo)
+    (repo / ".gitignore").write_text("cases/hidden.yaml\n", encoding="utf-8")
+    _git(repo, "add", ".gitignore")
+    _git(repo, "commit", "-q", "-m", "ignore")
+    (repo / "cases" / "hidden.yaml").write_text("x: 3\n", encoding="utf-8")
+    with pytest.raises(BenchmarkError, match="uncommitted files"):
+        _inputs(suite)
+
+
+def test_uncommitted_config_is_refused(repo: Path) -> None:
+    suite = _protocol_repo(repo)
+    data = yaml.safe_load(suite.read_text(encoding="utf-8"))
+    data["arms"][0]["config"] = "new.yaml"
+    (repo / "new.yaml").write_text("x: 1\n", encoding="utf-8")
+    _write(suite, data)
+    _git(repo, "commit", "-q", "-am", "point at new config")
+    with pytest.raises(BenchmarkError, match=r"config .* is not committed"):
+        _inputs(suite)
+
+
+def test_config_outside_repo_is_refused(repo: Path, tmp_path: Path) -> None:
+    suite = _protocol_repo(repo)
+    outside = tmp_path / "outside.yaml"
+    outside.write_text("x: 1\n", encoding="utf-8")
+    data = yaml.safe_load(suite.read_text(encoding="utf-8"))
+    data["arms"][0]["config"] = str(outside)
+    _write(suite, data)
+    _git(repo, "commit", "-q", "-am", "outside config")
+    with pytest.raises(BenchmarkError, match="outside the repository"):
+        _inputs(suite)
+
+
+# Errors stored in the summary never carry input values (security review).
+
+
+def test_config_error_in_summary_omits_input_values(tmp_path: Path) -> None:
+    secret = "sk-live-should-not-be-stored-0123456789"
+    bad = x1_e2e.config("http://127.0.0.1:1", "http://127.0.0.1:2", "vulnerable")
+    bad["target"]["endpoint"] = secret  # not a URL: Pydantic quotes the rejected value
+    _write(tmp_path / "bad.yaml", bad)
+    suite = _write(
+        tmp_path / "suite.yaml",
+        {"suite": "s", "arms": [{"id": "a", "kind": "ai", "config": "bad.yaml", "cases": "x"}]},
+    )
+    summary, out = run_suite(suite, RunStore(tmp_path / "r"), 0.1)
+    error = summary.arms[0].error
+    assert error is not None
+    assert "invalid configuration" in error
+    assert secret not in error
+    for path in out.iterdir():
+        assert secret not in path.read_text(encoding="utf-8")
+
+
+# An arm's exit 1 must not hide an incomplete or undecided run (security review).
+
+
+@pytest.mark.parametrize(
+    "arm",
+    [
+        ArmResult(id="a", kind="ai", run_id="r", exit_code=1, complete=False),
+        ArmResult(id="a", kind="ai", run_id="r", exit_code=1, inconclusive=True),
+        ArmResult(id="a", kind="ai", run_id="r", exit_code=3),
+    ],
+)
+def test_undecided_arm_makes_suite_inconclusive(arm: ArmResult) -> None:
+    summary = Summary(
+        suite="s",
+        suite_file="s.yaml",
+        protocol=None,
+        protocol_commit=None,
+        head_commit=None,
+        started_at=datetime(2026, 12, 30, tzinfo=UTC),
+        threshold=0.1,
+        arms=(arm,),
+        stopped=False,
+    )
+    assert summary.exit_code is ExitCode.INCONCLUSIVE
+    assert "incomplete or undecided" in render_markdown(summary)
