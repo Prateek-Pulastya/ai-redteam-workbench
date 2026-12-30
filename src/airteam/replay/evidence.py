@@ -14,6 +14,7 @@ from airteam.core.evidence import EvidenceRecord
 from airteam.core.findings import Finding, most_severe_first
 from airteam.core.hashing import canonical_json
 from airteam.core.runs import RunMetadata
+from airteam.core.storage import findings_bound
 
 PAYLOAD_PREVIEW = 120
 
@@ -52,6 +53,13 @@ def render_evidence(
     console.print(f"Started: {meta.started_at.isoformat()}")
     head = _short(records[-1].record_hash) if records else "empty"
     console.print(f"Evidence chain: [green]verified[/] ({len(records)} records, head {head})")
+    if findings_bound(records):
+        console.print("Findings: [green]covered[/] by the evidence chain (digest verified)")
+    else:
+        console.print(
+            "Findings: [yellow]NOT covered[/] by the evidence chain "
+            "(run predates findings binding; findings.json is unverified)"
+        )
 
     if records:
         table = Table(title="Evidence")

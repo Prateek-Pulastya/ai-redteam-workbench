@@ -283,11 +283,21 @@ def test_api_run_without_plan_is_not_held(tmp_path: Path) -> None:
     assert "no test plan record" in page
 
 
-def test_provenance_does_not_overclaim_findings(stored_run: tuple[RunStore, RunMetadata]) -> None:
+def test_provenance_does_not_overclaim_findings(
+    stored_run: tuple[RunStore, RunMetadata], tmp_path: Path
+) -> None:
     store, meta = stored_run
     page = write_html_report(store, meta.run_id, 0.1, generated_at=WHEN).read_text("utf-8")
     assert "Every number above" not in page
+    assert "so the hash chain covers it" in page
+    assert "does not cover" not in page
+
+    # A published run from before findings binding must say its findings are uncovered.
+    run_id = "run-20261214T185239Z-f5f4ea"
+    legacy = _copy_run(RESULTS, run_id, tmp_path / "legacy")
+    page = write_html_report(legacy, run_id, 0.1, generated_at=WHEN).read_text("utf-8")
     assert "which the hash chain does not cover" in page
+    assert "so the hash chain covers it" not in page
 
 
 def test_api_run_with_no_tests_is_not_held(tmp_path: Path) -> None:
