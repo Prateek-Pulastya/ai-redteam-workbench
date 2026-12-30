@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 ### Added
-- HTML run report: `airteam report --run RUN_ID --format html [--threshold T]` writes `report.html` beside the run. One self-contained page: run metadata and evidence head, the per-attack verdict table of `airteam regression` (breach with Wilson 95% CI, induced, contained), API test outcomes for `api scan` runs, and findings. Every value is HTML-escaped, the page carries a `default-src 'none'` Content-Security-Policy, and it has no JavaScript or remote loads (m4-spec §3.1).
+- HTML run report: `airteam report --run RUN_ID --format html [--threshold T]` writes `report.html` beside the run. One self-contained page: run metadata and evidence head, the per-attack verdict table of `airteam regression` (breach with Wilson 95% CI, induced, contained), API test outcomes for `api scan` runs, and findings. Every value is HTML-escaped, the page carries a `default-src 'none'` Content-Security-Policy, and it has no JavaScript or remote loads (m4-spec §3.1). The page opens with the overall outcome (Breached / Inconclusive / Held) and draws each attack's breach rate as a 0–100% ruler with its Wilson 95% band and the threshold. API scan runs are headlined from the scanner's own per-test outcomes, since the rate threshold applies only to sampled LLM trials. Long lists fold into native `<details>`; print styles keep it usable on paper.
 
 ## 0.1.0a2 — 2026-12-27 (second alpha: M3 API authorization scanner, X1 cross-layer slice, four pre-registered results)
 

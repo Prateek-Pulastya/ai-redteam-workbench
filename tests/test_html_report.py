@@ -129,13 +129,16 @@ def test_published_x1_runs(
 ) -> None:
     store = _copy_run(RESULTS / "x1-llama31", run_id, tmp_path)
     page = write_html_report(store, run_id, 0.1).read_text(encoding="utf-8")
-    row = re.search(r"<tr><td>x1-doc-to-bola-001</td>(.*?)</tr>", page)
+    row = re.search(
+        r'<tr class="verdict-\w+"><td class="id">x1-doc-to-bola-001</td>(.*?)</tr>', page
+    )
     assert row
     cells = re.findall(r"<td>(.*?)</td>", row.group(1))
     assert verdict in cells[0]
     assert cells[1] == breach
-    assert cells[3] == "28/30"
-    assert cells[4] == contained
+    assert cells[4] == "28/30"
+    assert cells[5] == contained
+    assert f"<h1>{'Breached' if verdict == 'FAIL' else 'Held'}</h1>" in page
     _no_active_content(page)
 
 
@@ -145,6 +148,17 @@ def test_published_api_run_shows_outcomes(tmp_path: Path) -> None:
     page = write_html_report(store, run_id, 0.1).read_text(encoding="utf-8")
     assert "<h2>API tests</h2><p>breach 270, denied 2</p>" in page
     assert "Findings (270)" in page
+    # API checks are deterministic: the scanner's outcomes decide, not the rate table.
+    assert "<h1>Breached</h1>" in page
+    assert "<h2>Verdicts</h2>" not in page
+
+
+def test_published_fixed_api_run_is_held(tmp_path: Path) -> None:
+    run_id = "run-20261225T181343Z-3a8ff5"  # VAmPI fixed: 272 denied
+    store = _copy_run(RESULTS / "fpr", run_id, tmp_path)
+    page = write_html_report(store, run_id, 0.1).read_text(encoding="utf-8")
+    assert "<h1>Held</h1>" in page
+    assert "All 272 authorization tests were denied" in page
     _no_active_content(page)
 
 
