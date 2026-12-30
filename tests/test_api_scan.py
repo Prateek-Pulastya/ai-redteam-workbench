@@ -148,7 +148,7 @@ def test_run_is_stored_with_plan_and_no_tokens(tmp_path: Path, vulnerable: str) 
     assert records[0].kind == "api_plan"
     assert records[0].payload["requests"] == 72
     kinds = {r.kind for r in records}
-    assert kinds == {"api_plan", "api_request", "trial", "api_verdict"}
+    assert kinds == {"api_plan", "api_request", "trial", "api_verdict", "findings_digest"}
     assert len(findings) == 9
     stored = "".join(p.read_text(encoding="utf-8") for p in result.path.iterdir())
     for token in ENV.values():
