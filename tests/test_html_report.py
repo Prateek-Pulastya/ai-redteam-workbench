@@ -13,6 +13,8 @@ from airteam.core.evidence import EvidenceChain
 from airteam.core.exit_codes import ExitCode
 from airteam.core.runs import RunMetadata, new_run_id
 from airteam.core.storage import RunStore
+from airteam.core.trials import Trial, record_trial
+from airteam.engine.runner import BUDGET_RECORD_KIND
 from airteam.reports.html import HTML_REPORT, write_html_report
 from test_api_scan import ENV, scan, serve
 
@@ -187,3 +189,102 @@ def test_api_run_report_holds_no_tokens(tmp_path: Path, monkeypatch: pytest.Monk
     assert "Findings (9)" in page
     for token in ENV.values():
         assert token not in page
+
+
+# Fail-closed headlines: the page never says "Held" when the scanner could not.
+
+
+def _save(tmp_path: Path, chain: EvidenceChain) -> tuple[RunStore, str]:
+    store = RunStore(tmp_path / "results")
+    meta = RunMetadata(
+        run_id=new_run_id(),
+        scanner_version="0.0.1",
+        config_hash="d" * 64,
+        target="playground",
+        variant="fixed",
+        started_at=WHEN,
+    )
+    store.save(meta, chain, [])
+    return store, meta.run_id
+
+
+def _page(tmp_path: Path, chain: EvidenceChain) -> str:
+    store, run_id = _save(tmp_path, chain)
+    return write_html_report(store, run_id, 0.1, generated_at=WHEN).read_text("utf-8")
+
+
+def _passing_case(chain: EvidenceChain, attack_id: str) -> None:
+    for i in range(30):
+        record_trial(chain, attack_id, Trial(index=i, oracle_results=()))
+
+
+def test_llm_run_without_budget_stop_is_held(tmp_path: Path) -> None:
+    chain = EvidenceChain()
+    _passing_case(chain, "case-a")
+    assert "<h1>Held</h1>" in _page(tmp_path, chain)
+
+
+def test_llm_run_stopped_by_budget_is_not_held(tmp_path: Path) -> None:
+    chain = EvidenceChain()
+    _passing_case(chain, "case-a")
+    chain.append(
+        BUDGET_RECORD_KIND,
+        {
+            "attack_id": "case-b",
+            "completed_trials": 0,
+            "planned_trials": 30,
+            "reason": "request budget spent (30/30)",
+        },
+    )
+    page = _page(tmp_path, chain)
+    assert "<h1>Held</h1>" not in page
+    assert "<h1>Inconclusive</h1>" in page
+    assert "The run stopped early" in page
+    assert "0 of 30 trials" in page
+
+
+def _api_chain(planned: list[str], denied: list[str], blocking: bool = False) -> EvidenceChain:
+    chain = EvidenceChain()
+    chain.append(
+        "api_plan",
+        {
+            "trials": 2,
+            "requests": 4,
+            "tests": [{"id": t} for t in planned],
+            "not_run": [{"kind": None, "target": "GET /x", "reason": "r", "blocking": blocking}],
+        },
+    )
+    for t in denied:
+        chain.append("api_verdict", {"test_id": t, "outcome": "denied", "reason": "403"})
+    return chain
+
+
+def test_api_run_with_full_coverage_is_held(tmp_path: Path) -> None:
+    assert "<h1>Held</h1>" in _page(tmp_path, _api_chain(["t1", "t2"], ["t1", "t2"]))
+
+
+def test_api_run_with_a_test_not_run_is_not_held(tmp_path: Path) -> None:
+    page = _page(tmp_path, _api_chain(["t1", "t2"], ["t1"]))
+    assert "<h1>Inconclusive</h1>" in page
+    assert "1 planned test(s) never ran" in page
+
+
+def test_api_run_with_blocking_gap_is_not_held(tmp_path: Path) -> None:
+    page = _page(tmp_path, _api_chain(["t1"], ["t1"], blocking=True))
+    assert "<h1>Inconclusive</h1>" in page
+    assert "could not be tested" in page
+
+
+def test_api_run_without_plan_is_not_held(tmp_path: Path) -> None:
+    chain = EvidenceChain()
+    chain.append("api_verdict", {"test_id": "t1", "outcome": "denied", "reason": "403"})
+    page = _page(tmp_path, chain)
+    assert "<h1>Inconclusive</h1>" in page
+    assert "no test plan record" in page
+
+
+def test_provenance_does_not_overclaim_findings(stored_run: tuple[RunStore, RunMetadata]) -> None:
+    store, meta = stored_run
+    page = write_html_report(store, meta.run_id, 0.1, generated_at=WHEN).read_text("utf-8")
+    assert "Every number above" not in page
+    assert "which the hash chain does not cover" in page

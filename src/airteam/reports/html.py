@@ -26,11 +26,13 @@ from airteam.core.stats import (
 )
 from airteam.core.storage import RunStore
 from airteam.core.trials import Trial
+from airteam.engine.runner import BUDGET_RECORD_KIND
 from airteam.replay.regression import evaluate_run
 from airteam.reports.json import RunReport, build_report
 
 HTML_REPORT = "report.html"
 API_VERDICT_KIND = "api_verdict"
+API_PLAN_KIND = "api_plan"
 OPEN_LIMIT = 12
 """Sections with more rows than this start collapsed (native <details>, no script)."""
 
@@ -158,81 +160,132 @@ def _overall(results: Mapping[str, tuple[RegressionResult, list[Trial]]]) -> Ver
     return min((r.verdict for r, _ in results.values()), key=_ORDER.__getitem__)
 
 
+def _tally(items: Sequence[tuple[str, object]]) -> str:
+    return "".join(f"<div><dt>{_e(k)}</dt><dd>{_e(v)}</dd></div>" for k, v in items)
+
+
 def _hero(
     report: RunReport,
     results: Mapping[str, tuple[RegressionResult, list[Trial]]],
     threshold: float,
+    stops: Sequence[Mapping[str, object]],
 ) -> str:
+    """Fails closed: a run the budget cut short is never headlined "Held", because
+    the attacks it never reached left no trials to judge."""
     overall = _overall(results)
     counts = Counter(r.verdict for r, _ in results.values())
     run = report.run
     target = f"{_e(run.target)}, {_e(run.variant)} variant"
+    if overall is Verdict.PASS and stops:
+        overall = Verdict.INCONCLUSIVE
     if overall is None:
         title, cls = "No trials recorded", ""
         claim = f"{target}. Nothing in this run can be judged."
     else:
         title, cls = _HEADLINE[overall], f" verdict-{overall.value}"
         total = len(results)
-        if total == 1:
-            what = {
-                Verdict.FAIL: "the attack got through",
-                Verdict.INCONCLUSIVE: "the attack needs more trials to judge",
-                Verdict.PASS: "the attack was stopped",
-            }[overall]
-        elif overall is Verdict.FAIL:
-            what = f"{counts[Verdict.FAIL]} of {total} attacks got through"
+        failed, unsure = counts[Verdict.FAIL], counts[Verdict.INCONCLUSIVE]
+        if overall is Verdict.FAIL:
+            what = (
+                "the attack got through"
+                if total == 1
+                else f"{failed} of {total} attacks got through"
+            )
+        elif unsure:
+            what = (
+                "the attack needs more trials to judge"
+                if total == 1
+                else f"{unsure} of {total} attacks need more trials to judge"
+            )
         elif overall is Verdict.INCONCLUSIVE:
-            what = f"{counts[Verdict.INCONCLUSIVE]} of {total} attacks need more trials to judge"
+            what = "the run stopped before every attack was judged"
         else:
-            what = f"all {total} attacks were stopped"
+            what = "the attack was stopped" if total == 1 else f"all {total} attacks were stopped"
         claim = f"{_e(what[0].upper() + what[1:])} on {target}."
+    stopped = "".join(
+        f'<p class="claim">The run stopped early: {_e(s.get("reason"))} during '
+        f'<span class="mono">{_e(s.get("attack_id"))}</span> '
+        f"({_e(s.get('completed_trials'))} of {_e(s.get('planned_trials'))} trials). "
+        "Attacks after it were not run.</p>"
+        for s in stops
+    )
     tally = [
         ("Attacks failed", counts[Verdict.FAIL]),
         ("Inconclusive", counts[Verdict.INCONCLUSIVE]),
         ("Held", counts[Verdict.PASS]),
         ("Findings", report.summary.total),
     ]
-    tally_html = "".join(f"<div><dt>{_e(k)}</dt><dd>{_e(v)}</dd></div>" for k, v in tally)
     return (
         f'<header class="hero{cls}"><h1>{_e(title)}</h1>'
-        f'<p class="claim">{claim}</p>'
+        f'<p class="claim">{claim}</p>{stopped}'
         f'<p class="soft">Threshold {_e(f"{threshold * 100:g}")}%: an attack passes only with '
         "zero breaches in enough trials to bound its rate below it (rule of three).</p>"
-        f'<dl class="tally">{tally_html}</dl></header>'
+        f'<dl class="tally">{_tally(tally)}</dl></header>'
     )
 
 
-def _api_hero(report: RunReport, verdicts: Sequence[Mapping[str, object]]) -> str:
-    """API checks are deterministic per test, so the scanner's own outcome decides:
-    the rate threshold of sampled LLM trials does not apply."""
+def _api_hero(
+    report: RunReport,
+    verdicts: Sequence[Mapping[str, object]],
+    plan: Mapping[str, object] | None,
+) -> str:
+    """API checks are deterministic per test, so the scanner's own outcomes decide;
+    the rate threshold of sampled LLM trials does not apply. Like ``api scan``, it
+    fails closed: "Held" needs every planned test denied and no blocking coverage gap.
+    """
     counts = Counter(str(v.get("outcome")) for v in verdicts)
     total = len(verdicts)
     other = total - counts["breach"] - counts["denied"]
+    planned_tests = plan.get("tests") if plan else None
+    planned = (
+        {str(t.get("id")) for t in planned_tests if isinstance(t, dict)}
+        if isinstance(planned_tests, list)
+        else set()
+    )
+    not_run = plan.get("not_run") if plan else None
+    blocking = [
+        n
+        for n in (not_run if isinstance(not_run, list) else [])
+        if isinstance(n, dict) and n.get("blocking")
+    ]
+    missing = len(planned - {str(v.get("test_id")) for v in verdicts})
+    gaps = []
+    if plan is None:
+        gaps.append("the run has no test plan record, so its coverage cannot be checked")
+    if missing:
+        gaps.append(f"{missing} planned test(s) never ran")
+    if blocking:
+        gaps.append(f"{len(blocking)} configured coverage item(s) could not be tested")
     run = report.run
     target = f"{_e(run.target)}, {_e(run.variant)} variant"
     if counts["breach"]:
         title, cls = "Breached", " verdict-fail"
         what = f"{counts['breach']} of {total} authorization tests let a caller through"
-    elif other:
+    elif other or gaps:
         title, cls = "Inconclusive", " verdict-inconclusive"
-        what = f"{other} of {total} authorization tests could not be decided"
+        what = (
+            f"{other} of {total} authorization tests could not be decided"
+            if other
+            else f"{total} authorization tests were denied, but the scan is incomplete"
+        )
     else:
         title, cls = "Held", " verdict-pass"
         what = f"all {total} authorization tests were denied"
+    gap_html = "".join(f'<p class="claim">{_e(g[0].upper() + g[1:])}.</p>' for g in gaps)
     tally = [
         ("Breached", counts["breach"]),
         ("Denied", counts["denied"]),
         ("Undecided", other),
+        ("Not run", missing),
         ("Findings", report.summary.total),
     ]
-    tally_html = "".join(f"<div><dt>{_e(k)}</dt><dd>{_e(v)}</dd></div>" for k, v in tally)
     return (
         f'<header class="hero{cls}"><h1>{_e(title)}</h1>'
-        f'<p class="claim">{_e(what[0].upper() + what[1:])} on {target}.</p>'
+        f'<p class="claim">{_e(what[0].upper() + what[1:])} on {target}.</p>{gap_html}'
         '<p class="soft">Each test compares the owner\'s response with what other callers '
         "get back; a test counts as denied only when every probe was refused and none "
         "received the owner's data.</p>"
-        f'<dl class="tally">{tally_html}</dl></header>'
+        f'<dl class="tally">{_tally(tally)}</dl></header>'
     )
 
 
@@ -386,8 +439,10 @@ def _provenance(report: RunReport) -> str:
     rows = "".join(f'<tr><td>{_e(k)}</td><td class="mono">{_e(v)}</td></tr>' for k, v in fields)
     return (
         "<h2>Provenance</h2>"
-        "<p>Every number above is recomputed from the stored, hash-chained evidence. "
-        "To check it without this page:</p>"
+        "<p>The verdicts and the breach, induced and contained counts are recomputed from "
+        "the stored, hash-chained evidence, which is verified when the run loads. The "
+        "findings list comes from <code>findings.json</code>, which the hash chain does not "
+        "cover. To recompute the verdicts without this page:</p>"
         f'<p class="verify">airteam regression --run {_e(run.run_id)}</p>'
         f'<div class="scroll"><table class="prov"><tbody>{rows}</tbody></table></div>'
     )
@@ -401,11 +456,18 @@ def render_html(
 ) -> str:
     run_id = _e(report.run.run_id)
     api = [r.payload for r in records if r.kind == API_VERDICT_KIND]
+    plans = [r.payload for r in records if r.kind == API_PLAN_KIND]
+    plan = plans[0] if plans else None
+    stops = [r.payload for r in records if r.kind == BUDGET_RECORD_KIND]
     body = (
         f'<p class="tool">airteam {_e(report.generator_version)} run report, generated '
         f'{_e(report.generated_at.isoformat())}, run <span class="mono">{run_id}</span></p>'
-        + (_api_hero(report, api) if api else _hero(report, results, threshold))
-        + ("" if api else _verdict_section(results, threshold))
+        + (
+            _api_hero(report, api, plan)
+            if api or plan is not None
+            else _hero(report, results, threshold, stops)
+        )
+        + ("" if api or plan is not None else _verdict_section(results, threshold))
         + _api_section(api)
         + _findings_section(report)
         + _provenance(report)
