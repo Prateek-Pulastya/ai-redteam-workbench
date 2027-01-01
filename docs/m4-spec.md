@@ -83,6 +83,19 @@ Exit: the X1 mock pair runs from a suite file in CI and gives the published coun
 
 Exit: both jobs green on `main`.
 
+As built: both jobs run one script, `scripts/acceptance.py` (standard library only). The fresh-install job also covers the API scan, not only X1 and the attack pack. Expected output, fixed by the mock and the variants:
+
+| Variant | Scan | Exit | Findings |
+|---|---|---|---|
+| vulnerable | AI pack (12 cases, mock) | 1 | 12 (high 6, medium 1, info 5) |
+| vulnerable | API scan | 1 | 9 |
+| vulnerable | X1 | 1 | 1 |
+| fixed | AI pack | 0 | 4 (info: the schema cases LLM05/06/09/10; the mock never returns JSON) |
+| fixed | API scan | 0 | 0 |
+| fixed | X1 | 0 | 0 |
+
+Then `airteam regression` on the fixed runs: X1 exits 0 (PASS). The AI pack exits 1, because regression judges the breach rate whatever the severity, so the 4 schema cases still FAIL there. Every run's evidence chain verifies, with findings bound.
+
 ### 3.4 Second local model
 
 A new pre-registered protocol, `docs/model2-protocol.md`, written and frozen with the same process as the earlier ones (setup checks, freeze commit, arms in registered order, no re-runs).
