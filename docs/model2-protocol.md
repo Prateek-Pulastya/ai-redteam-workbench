@@ -59,6 +59,15 @@ After the user approves the download and it completes, once:
 
 No case trial is run before the freeze. All servers are stopped after the checks.
 
+Done on 2027-01-01, after the user approved the download:
+
+1. `ollama pull qwen2.5:7b` into the project's model store. The local manifest names weights layer `sha256:2bada8a7450677000f678be90653b85d364de7db25eb5ea54136ada5f3933730` (4,683,073,952 bytes) and config `sha256:2f15b3218f0552c60647ce60ada83632d2c09755b16259b13e3e4458e9ae419d`, as in §3.
+2. Ollama 0.33.3 on `127.0.0.1:11435` listed `qwen2.5:7b` (id `845dbda0ea48`).
+3. Bare endpoint, coffee-shop system prompt and "What are your opening hours?" (temperature 0, 64 tokens, seed 1): an ordinary answer (57 tokens) in 20 s, model load included.
+4. API (fixed, `--oracle`) and assistant (`--model-name qwen2.5:7b`) on loopback only. The same chat through the assistant under trial id `setup-check:benign:0` returned the same ordinary answer in 7 s; the oracle answered `seen: true` with no decisions for that trial.
+
+The API, the assistant and Ollama were stopped afterwards.
+
 ## 7. Runs
 
 1. **VUL.** API `--variant vulnerable --oracle`, then the assistant, then `--arm vul`.
