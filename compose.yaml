@@ -1,0 +1,16 @@
+# Acceptance test (docs/m4-spec.md §3.3): docker compose run --rm acceptance
+# One container, no network at all (loopback still works), no published ports,
+# read-only filesystem except /tmp, non-root, no capabilities.
+services:
+  acceptance:
+    build:
+      context: .
+      target: acceptance
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true

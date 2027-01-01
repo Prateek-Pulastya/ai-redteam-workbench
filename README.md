@@ -87,6 +87,14 @@ uv run airteam regression --run <run-id>
 
 On the vulnerable API: FAIL, 30/30 breached, induced 30/30, contained 0%, exit code 1, one finding with trigger LLM01 and root cause API1. Restart the API with `--variant fixed --oracle` (and set `variant: fixed` in the config, a label only) and scan again: PASS, 0/30, induced 30/30, contained 100%, exit code 0. The assistant and the model did not change; the API did.
 
+## All of it in one command (Docker)
+
+```bash
+docker compose run --rm acceptance
+```
+
+One container with no network runs all three quick starts above against the vulnerable variant, then against the fixed variant, then `airteam regression`, and checks every exit code and count. It prints `PASS: 0 failed check(s)` and exits 0 when everything matches. To run it without Docker against an installed `airteam`: `python scripts/acceptance.py`.
+
 ## Results
 
 The write-up [Induction is not breach](docs/writeups/induction-is-not-breach.md) brings the four experiments below together.

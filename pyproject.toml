@@ -58,12 +58,13 @@ select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF", "PT"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "S106", "S311"]  # asserts, fake tokens, seeded RNG
+"scripts/acceptance.py" = ["S603"]  # runs the installed airteam and the examples, fixed args
 
 [tool.mypy]
 python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
-files = ["src", "examples"]
+files = ["src", "examples", "scripts"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
