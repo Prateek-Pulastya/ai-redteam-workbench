@@ -1,6 +1,6 @@
 # Experiment protocol: second local model, qwen2.5:7b
 
-> **DRAFT. Not frozen.** It is frozen after the setup checks in §6 and before any run in §7, by the commit that replaces this note with "Frozen on <date>". That commit is the `--protocol-commit` every Measurement Card for this experiment cites. After the freeze this text is not edited: any change goes under "Amendments", with its date and reason.
+> **Frozen on 2027-01-02, after the setup checks in §6 and before any run in §7.** The commit that makes this change is the `--protocol-commit` every Measurement Card for this experiment cites. Do not edit this text after the runs: record any change under "Amendments", with its date and reason.
 
 ## 1. Purpose
 
