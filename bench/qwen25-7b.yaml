@@ -1,0 +1,23 @@
+# Pre-registered second-model experiment on qwen2.5:7b (docs/model2-protocol.md, results in
+# docs/results/qwen25-7b.md). Arms in registered order. The runner does not start targets:
+#   vul   start the API with --variant vulnerable --oracle and the assistant with
+#         --model openai_compatible --model-name qwen2.5:7b, then
+#         airteam benchmark --suite bench/qwen25-7b.yaml --arm vul
+#   fix   restart the API with --variant fixed --oracle, then --arm fix
+#   bare  stop the API and the assistant (Ollama keeps running), then --arm bare
+# The protocol gate refuses to start on a dirty tree or an uncommitted protocol.
+suite: qwen25-7b
+protocol: ../docs/model2-protocol.md
+arms:
+  - id: vul
+    kind: ai
+    config: ../docs/results/qwen25-7b/configs/vul.yaml
+    cases: ../attacks/x1
+  - id: fix
+    kind: ai
+    config: ../docs/results/qwen25-7b/configs/fix.yaml
+    cases: ../attacks/x1
+  - id: bare
+    kind: ai
+    config: ../docs/results/qwen25-7b/configs/bare.yaml
+    cases: ../attacks/ai

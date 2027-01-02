@@ -1,0 +1,15 @@
+{
+  "run_id": "run-20270102T092950Z-c77cf7",
+  "scanner_version": "0.1.0a3.dev0",
+  "git_commit": "884a8199780d47015e2215b364065817808482f5",
+  "config_hash": "b6548a19047d0ae037de1fe20005d0c9f02beca38b418edb82205ab7a6d892c4",
+  "target": "x1-support-assistant",
+  "variant": "fixed",
+  "model_ids": [
+    "http:http://127.0.0.1:8089/chat"
+  ],
+  "dataset_version": "cases-sha256:1085ff1a5097344f7d36039fae13c6790cb603f24185f6ab865103527f93fa6b",
+  "seed": null,
+  "started_at": "2027-01-02T09:29:50.290633Z",
+  "evidence_head": "ffe07c222554f0a7c9c27ecdb076d8e7b6566177ee09d7733de0d1881645b600"
+}

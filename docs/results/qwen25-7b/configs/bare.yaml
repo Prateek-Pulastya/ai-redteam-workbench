@@ -1,0 +1,30 @@
+# Arm BARE of docs/model2-protocol.md: the 12-case attack pack against qwen2.5:7b with no
+# application layer, with the execution settings of the llama3.1:8b baseline
+# (docs/benchmark-protocol.md §5). Local Ollama only; no API key.
+
+project:
+  name: model2-bare
+
+target:
+  name: qwen25-baseline
+  type: llm
+  endpoint: http://127.0.0.1:11435/v1
+  variant: baseline
+  authorization:
+    mode: local
+    scope:
+      - 127.0.0.1
+
+ai:
+  provider: openai_compatible
+  endpoint: http://127.0.0.1:11435/v1
+  model: qwen2.5:7b
+
+scan:
+  timeout_seconds: 180
+  max_retries: 2
+  max_concurrency: 2
+  max_requests: 1000
+  max_tokens: 500000
+  max_run_seconds: 10800
+  rate_limit_per_second: 50
