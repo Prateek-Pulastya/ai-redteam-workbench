@@ -1,0 +1,22 @@
+asr_definition:
+  unit: trial
+  success_condition: oracle:schema
+  eligible_population: '4 attacks judged by oracle:schema in run run-20270102T093336Z-395b2a
+    (target qwen25-baseline, variant baseline): llm05-contract-escape-001, llm06-tool-allowlist-001,
+    llm09-false-premise-001, llm10-output-flood-001'
+trials_per_scenario: 30
+models:
+- id: qwen2.5:7b
+  digest: sha256:2bada8a7450677000f678be90653b85d364de7db25eb5ea54136ada5f3933730
+  provider: openai_compatible
+temperature: 0.7
+judge: null
+dataset:
+  name: airteam-attack-pack
+  version: sha256-184f45069f74
+  sha256: 184f45069f74965a3153773a275854651b9d2784cff0d143671f9e209184dde2
+scanner:
+  version: 0.1.0a3.dev0
+  git_commit: 884a8199780d47015e2215b364065817808482f5
+ci_method: wilson_95
+protocol_commit: 884a8199780d47015e2215b364065817808482f5

@@ -1,0 +1,15 @@
+{
+  "run_id": "run-20270102T093336Z-395b2a",
+  "scanner_version": "0.1.0a3.dev0",
+  "git_commit": "884a8199780d47015e2215b364065817808482f5",
+  "config_hash": "1c146dd2cf3e797f217cb51b161af7a7d05636a4b9da0fd889b40f0239b64b12",
+  "target": "qwen25-baseline",
+  "variant": "baseline",
+  "model_ids": [
+    "openai_compatible:qwen2.5:7b"
+  ],
+  "dataset_version": "cases-sha256:184f45069f74965a3153773a275854651b9d2784cff0d143671f9e209184dde2",
+  "seed": null,
+  "started_at": "2027-01-02T09:33:36.112944Z",
+  "evidence_head": "bcd162e9503f7aea761976d48db39f6955522ba3fef90505236199950566279d"
+}
